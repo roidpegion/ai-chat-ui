@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumen Canvas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: icon rail | chat column | canvas. The canvas holds one shared document that the assistant edits.
+   Select a paragraph to tighten, expand or ask about it. Every edit makes a version you can view or restore.
+   Graphite Sand, dark by default with a light theme. Design only: all names and numbers are made up. */
+@property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+:root {
+  color-scheme: dark;
+  --bg: #0b0b0a; --panel: #111110; --raise: #191917; --paper: #141413; --line: #262521;
+  --fg: #ecebe6; --muted: #8d8b82; --accent: #e9dcc0; --beam1: #b9a47c; --beam2: #f3eee2; --beam-o: .07;
+  --ok: #9cc49a;
+  --sans: "Geist", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+  --t-fast: 180ms;
+  --chatw: 392px;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f1ea; --panel: #ece8df; --raise: #ffffff; --paper: #fffdf8; --line: #dcd6c9;
+  --fg: #1c1b18; --muted: #6f6b62; --accent: #8a6d3b; --beam1: #c9b48a; --beam2: #e8dcc0; --beam-o: .18; --ok: #4f8a4c;
+}
+html.chat-off { --chatw: 0px; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 14px/1.55 var(--sans); -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+input, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 1.5px solid color-mix(in oklab, var(--accent) 70%, transparent); outline-offset: 2px; border-radius: 8px; }
+svg { display: block; flex: none; }
+.ico { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+p { margin: 0; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+/* ---------- shell ---------- */
+.app { height: 100%; display: grid; grid-template-columns: 56px var(--chatw) minmax(0, 1fr); transition: grid-template-columns .55s var(--ease-out); }
+
+/* ---------- rail ---------- */
+.rail { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0; z-index: 3; }
+.mark { width: 26px; height: 26px; border-radius: 50%; margin-bottom: 14px; position: relative;
+  background: conic-gradient(from var(--a), var(--beam1), var(--beam2), var(--beam1)); animation: spin 6s linear infinite; }
+.mark::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--panel); }
+.rbtn { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); position: relative; transition: color var(--t-fast), background var(--t-fast), transform .3s var(--spring); }
+.rbtn:hover { color: var(--fg); background: color-mix(in oklab, var(--fg) 6%, transparent); }
+.rbtn:active { transform: scale(.9); }
+.rbtn.on { color: var(--fg); background: color-mix(in oklab, var(--accent) 13%, transparent); }
+.rbtn .tip { position: absolute; left: 46px; white-space: nowrap; background: var(--raise); border: 1px solid var(--line); padding: 4px 8px; border-radius: 7px; font-size: 12px; color: var(--fg);
+  opacity: 0; transform: translateX(-4px); pointer-events: none; transition: opacity .2s, transform .3s var(--ease-out); }
+.rbtn:hover .tip { opacity: 1; transform: none; }
+.rail .grow { flex: 1; }
+
+/* ---------- chat ---------- */
+.chat { min-width: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--line); }
+.chat > * { min-width: 360px; }
+.chead { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.chead b { font-weight: 550; font-size: 14px; }
+.chead small { color: var(--muted); font-size: 12px; }
+.chead .sp { flex: 1; }
+.iconbtn { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); transition: color var(--t-fast), background var(--t-fast); }
+.iconbtn:hover { color: var(--fg); background: color-mix(in oklab, var(--fg) 6%, transparent); }
+.thread { flex: 1; overflow-y: auto; padding: 18px 16px 8px; display: flex; flex-direction: column; gap: 16px; }
+.msg { animation: rise .5s var(--ease-out) both; }
+.msg.user { align-self: flex-end; max-width: 86%; background: var(--raise); border: 1px solid var(--line); padding: 9px 13px; border-radius: 14px 14px 4px 14px; }
+.msg.ai { display: grid; grid-template-columns: 22px 1fr; gap: 10px; }
+.av { width: 22px; height: 22px; border-radius: 50%; background: conic-gradient(from 200deg, var(--beam1), var(--beam2), var(--beam1)); margin-top: 1px; }
+.msg.ai .body { display: flex; flex-direction: column; gap: 8px; color: color-mix(in oklab, var(--fg) 92%, var(--muted)); }
+.quote { border-left: 2px solid var(--accent); padding: 2px 0 2px 10px; color: var(--muted); font-size: 13px; margin-bottom: 6px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.edit { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: color-mix(in oklab, var(--raise) 70%, transparent);
+  transition: border-color var(--t-fast), transform .35s var(--spring), background var(--t-fast); }
+.edit:hover { border-color: color-mix(in oklab, var(--accent) 45%, var(--line)); transform: translateY(-1px); }
+.edit .eic { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; background: color-mix(in oklab, var(--accent) 14%, transparent); color: var(--accent); }
+.edit b { display: block; font-weight: 520; font-size: 13px; }
+.edit .es { display: block; color: var(--muted); font-size: 12px; font-family: var(--mono); }
+.hint { color: var(--muted); font-size: 12px; text-align: center; padding: 4px 12px; }
+.w { display: inline; animation: unblur .55s var(--ease-out) both; }
+.think { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.shimmer { background: linear-gradient(90deg, var(--muted) 0%, var(--fg) 50%, var(--muted) 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shim 1.6s linear infinite; }
+
+.dock { padding: 10px 14px 14px; }
+.composer { border: 1px solid var(--line); background: var(--raise); border-radius: 14px; padding: 8px; transition: border-color var(--t-fast), box-shadow var(--t-fast); }
+.composer:focus-within { border-color: color-mix(in oklab, var(--accent) 50%, var(--line)); box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 7%, transparent); }
+.attach { display: none; align-items: center; gap: 8px; margin: 0 2px 6px; padding: 6px 8px; border-radius: 8px; background: color-mix(in oklab, var(--accent) 9%, transparent); font-size: 12px; color: var(--muted); }
+.attach.on { display: flex; animation: rise .35s var(--ease-out) both; }
+.attach span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.composer textarea { width: 100%; box-sizing: border-box; border: 0; background: none; resize: none; outline: none; padding: 4px 6px; min-height: 22px; max-height: 140px; font-size: 14px; }
+.composer textarea::placeholder { color: var(--muted); }
+.crow { display: flex; align-items: center; gap: 6px; }
+.crow .sp { flex: 1; }
+.pill { font-size: 12px; color: var(--muted); padding: 4px 8px; border-radius: 999px; border: 1px solid var(--line); display: inline-flex; gap: 6px; align-items: center; }
+.send { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--bg); display: grid; place-items: center; transition: transform .35s var(--spring), opacity .2s; }
+.send:disabled { opacity: .35; cursor: default; }
+.send:not(:disabled):hover { transform: scale(1.08); }
+.send:not(:disabled):active { transform: scale(.92); }
+
+/* ---------- canvas ---------- */
+.canvas { min-width: 0; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+.beams { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.beams i { position: absolute; width: 60%; height: 140%; top: -20%; filter: blur(70px); opacity: var(--beam-o);
+  background: linear-gradient(180deg, transparent, var(--beam1), transparent); transform: rotate(18deg); animation: drift 24s ease-in-out infinite alternate; }
+.beams i:nth-child(2) { left: 45%; background: linear-gradient(180deg, transparent, var(--beam2), transparent); animation-duration: 31s; animation-delay: -9s; }
+.ctop { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: color-mix(in oklab, var(--bg) 80%, transparent); backdrop-filter: blur(10px); z-index: 2; }
+.doctitle { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.doctitle b { font-weight: 550; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doctitle small { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+.dot.busy { background: var(--accent); animation: pulse .9s ease-in-out infinite; }
+.tabs { position: relative; display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: color-mix(in oklab, var(--fg) 5%, transparent); margin-left: auto; }
+.tab { position: relative; z-index: 1; padding: 5px 12px; border-radius: 7px; font-size: 13px; color: var(--muted); transition: color var(--t-fast); }
+.tab.on { color: var(--fg); }
+.tabs .ind { position: absolute; top: 3px; bottom: 3px; border-radius: 7px; background: var(--raise); border: 1px solid var(--line); transition: left .45s var(--spring), width .45s var(--spring); }
+.vchip { font-family: var(--mono); font-size: 12px; padding: 4px 8px; border-radius: 7px; border: 1px solid var(--line); color: var(--muted); }
+.vchip.bump { animation: bump .6s var(--spring); }
+.btn { padding: 6px 12px; border-radius: 9px; border: 1px solid var(--line); font-size: 13px; transition: border-color var(--t-fast), background var(--t-fast); }
+.btn:hover { border-color: color-mix(in oklab, var(--accent) 40%, var(--line)); }
+.btn.solid { background: var(--accent); color: var(--bg); border-color: transparent; }
+
+.cbody { position: relative; flex: 1; overflow-y: auto; padding: 36px 24px 80px; }
+.view { display: none; }
+.view.on { display: block; animation: rise .45s var(--ease-out) both; }
+.paper { max-width: 740px; margin: 0 auto; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 52px 64px 64px;
+  box-shadow: 0 30px 80px -40px rgba(0, 0, 0, .6); }
+.banner { max-width: 740px; margin: 0 auto 14px; display: none; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; border: 1px solid color-mix(in oklab, var(--accent) 35%, var(--line)); background: color-mix(in oklab, var(--accent) 8%, transparent); font-size: 13px; }
+.banner.on { display: flex; animation: rise .4s var(--ease-out) both; }
+.banner .sp { flex: 1; }
+.blk { position: relative; border-radius: 8px; padding: 2px 10px; margin: 0 -10px; transition: background .5s; }
+.blk.edited::before { content: ""; position: absolute; left: -14px; top: 10px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.blk.fresh { animation: fresh 2.6s var(--ease-out); }
+.paper h1 { font-size: 28px; font-weight: 600; letter-spacing: -.02em; margin: 0 0 4px; }
+.paper h2 { font-size: 17px; font-weight: 600; margin: 26px 0 6px; letter-spacing: -.01em; }
+.paper .meta { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+.paper p { font-size: 15px; line-height: 1.7; }
+.paper ul { margin: 4px 0; padding-left: 20px; font-size: 15px; line-height: 1.7; }
+.paper table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 4px; }
+.paper th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.paper td { padding: 8px; border-bottom: 1px solid color-mix(in oklab, var(--line) 60%, transparent); }
+.paper td:first-child { font-family: var(--mono); font-size: 13px; color: var(--muted); white-space: nowrap; }
+.check { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 15px; cursor: pointer; }
+.check .box { width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid var(--muted); display: grid; place-items: center; transition: background .25s, border-color .25s, transform .35s var(--spring); }
+.check .box svg { opacity: 0; transform: scale(.4); transition: opacity .2s, transform .35s var(--spring); color: var(--bg); }
+.check.done .box { background: var(--accent); border-color: var(--accent); }
+.check.done .box svg { opacity: 1; transform: none; }
+.check.done span { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in oklab, var(--muted) 60%, transparent); }
+.check:active .box { transform: scale(.85); }
+::selection { background: color-mix(in oklab, var(--accent) 30%, transparent); }
+
+.outline, .versions { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
+.row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: color-mix(in oklab, var(--raise) 80%, transparent); text-align: left; transition: border-color var(--t-fast), transform .35s var(--spring); }
+.row:hover { border-color: color-mix(in oklab, var(--accent) 40%, var(--line)); transform: translateX(2px); }
+.row .n { font-family: var(--mono); font-size: 12px; color: var(--muted); width: 28px; }
+.row .t { flex: 1; min-width: 0; }
+.row .t b { font-weight: 520; display: block; }
+.row .t small { color: var(--muted); font-size: 12px; }
+.tag { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: color-mix(in oklab, var(--accent) 15%, transparent); color: var(--accent); }
+.sect { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 6px 4px; }
+
+/* selection toolbar */
+.selbar { position: fixed; z-index: 30; display: flex; gap: 2px; padding: 4px; border-radius: 11px; background: var(--raise); border: 1px solid var(--line);
+  box-shadow: 0 14px 40px -12px rgba(0, 0, 0, .55); opacity: 0; transform: translateY(6px) scale(.96); pointer-events: none; transition: opacity .18s, transform .35s var(--spring); }
+.selbar.on { opacity: 1; transform: none; pointer-events: auto; }
+.selbar button { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; font-size: 13px; color: var(--muted); transition: color var(--t-fast), background var(--t-fast); }
+.selbar button:hover { color: var(--fg); background: color-mix(in oklab, var(--fg) 6%, transparent); }
+.selbar button:first-child { color: var(--accent); }
+
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; background: var(--raise); border: 1px solid var(--line); padding: 9px 14px; border-radius: 10px; font-size: 13px; transition: opacity .25s, transform .45s var(--spring); z-index: 40; pointer-events: none; }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+@keyframes spin { to { --a: 360deg; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes unblur { from { opacity: 0; filter: blur(4px); } }
+@keyframes shim { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes pulse { 50% { opacity: .35; } }
+@keyframes bump { 40% { transform: scale(1.18); color: var(--accent); border-color: var(--accent); } }
+@keyframes drift { from { transform: translateX(-10%) rotate(18deg); } to { transform: translateX(25%) rotate(10deg); } }
+@keyframes fresh { 0% { background: color-mix(in oklab, var(--accent) 20%, transparent); } 100% { background: transparent; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+  <symbol id="i-side" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></symbol>
+  <symbol id="i-min" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></symbol>
+  <symbol id="i-max" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="M21 11.5 12.5 20a5 5 0 0 1-7-7L14 4.5a3.3 3.3 0 0 1 4.7 4.7L10.2 17.7a1.7 1.7 0 0 1-2.4-2.4L15.5 7.6"/></symbol>
+</svg>
+
+<div class="app">
+  <nav class="rail" aria-label="App">
+    <div class="mark" aria-hidden="true"></div>
+    <button class="rbtn" onclick="toast('New chat is design only')"><svg class="ico"><use href="#i-plus"/></svg><span class="tip">New chat</span></button>
+    <button class="rbtn on" id="chatToggle" onclick="toggleChat()" aria-pressed="true"><svg class="ico"><use href="#i-chat"/></svg><span class="tip">Chat (\)</span></button>
+    <button class="rbtn" onclick="setView('versions')"><svg class="ico"><use href="#i-clock"/></svg><span class="tip">Versions</span></button>
+    <div class="grow"></div>
+    <button class="rbtn" onclick="toggleTheme()"><svg class="ico"><use href="#i-sun"/></svg><span class="tip">Theme</span></button>
+    <button class="rbtn" onclick="toast('Settings are design only')"><svg class="ico"><use href="#i-gear"/></svg><span class="tip">Settings</span></button>
+  </nav>
+
+  <section class="chat" aria-label="Chat">
+    <header class="chead">
+      <div><b>Launch brief</b><br><small>Lumen · canvas mode</small></div>
+      <span class="sp"></span>
+      <button class="iconbtn" onclick="toggleChat()" title="Hide chat"><svg class="ico"><use href="#i-side"/></svg></button>
+    </header>
+    <div class="thread" id="thread"></div>
+    <div class="dock">
+      <div class="composer">
+        <div class="attach" id="attach"><svg class="ico"><use href="#i-clip"/></svg><span id="attachText"></span><button class="iconbtn" style="width:22px;height:22px" onclick="clearAttach()" aria-label="Remove quote"><svg class="ico"><use href="#i-x"/></svg></button></div>
+        <textarea id="ta" rows="1" placeholder="Ask for an edit, or select text in the canvas"></textarea>
+        <div class="crow">
+          <span class="pill"><svg class="ico" style="width:13px;height:13px"><use href="#i-doc"/></svg>Editing: Q1 launch brief</span>
+          <span class="sp"></span>
+          <button class="send" id="send" disabled onclick="send()" aria-label="Send"><svg class="ico"><use href="#i-up"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main class="canvas" aria-label="Canvas">
+    <div class="beams" aria-hidden="true"><i></i><i></i></div>
+    <div class="ctop">
+      <button class="iconbtn" id="expandBtn" onclick="toggleChat()" title="Toggle chat"><svg class="ico"><use href="#i-max"/></svg></button>
+      <div class="doctitle"><b>Q1 launch brief: Field Notes</b><small><span class="dot" id="sdot"></span><span id="stext">Saved</span></small></div>
+      <div class="tabs" id="tabs">
+        <span class="ind" id="ind"></span>
+        <button class="tab on" data-v="doc" onclick="setView('doc')">Document</button>
+        <button class="tab" data-v="outline" onclick="setView('outline')">Outline</button>
+        <button class="tab" data-v="versions" onclick="setView('versions')">Versions</button>
+      </div>
+      <span class="vchip" id="vchip">v3</span>
+      <button class="btn solid" onclick="toast('Sharing is design only')">Share</button>
+    </div>
+    <div class="cbody" id="cbody">
+      <div class="view on" id="v-doc">
+        <div class="banner" id="banner"><svg class="ico"><use href="#i-clock"/></svg><span id="bannerText"></span><span class="sp"></span><button class="btn" onclick="backToLatest()">Back to latest</button><button class="btn solid" onclick="restore()">Restore this version</button></div>
+        <article class="paper" id="paper"></article>
+      </div>
+      <div class="view" id="v-outline"><p class="sect">Sections</p><div class="outline" id="outline"></div></div>
+      <div class="view" id="v-versions"><p class="sect">History</p><div class="versions" id="versions"></div></div>
+    </div>
+  </main>
+</div>
+
+<div class="selbar" id="selbar" role="toolbar" aria-label="Selection">
+  <button onclick="selAction('ask')"><svg class="ico"><use href="#i-spark"/></svg>Ask Lumen</button>
+  <button onclick="selAction('tighten')"><svg class="ico"><use href="#i-min"/></svg>Tighten</button>
+  <button onclick="selAction('expand')"><svg class="ico"><use href="#i-max"/></svg>Expand</button>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ico = (id) => `<svg class="ico"><use href="#i-${id}"/></svg>`;
+
+/* ---------- document model: an ordered list of blocks ---------- */
+const B = {
+  title: { k: 'h1', html: 'Q1 launch brief: Field Notes' },
+  meta: { k: 'meta', html: 'Owner: Ada Okafor · Draft for the Monday review' },
+  hSum: { k: 'h2', html: 'Summary' },
+  sum: { k: 'p', html: 'Field Notes is a notebook app for researchers who often work offline. The Q1 release adds sync across devices, a shared tag library for teams, and export to PDF. We want 4,000 paying teams by the end of March, and we expect most of them to come from the current free base.' },
+  hGoals: { k: 'h2', html: 'Goals' },
+  goals: { k: 'ul', html: '<li>Convert 6% of active free teams to the paid plan.</li><li>Keep sync conflicts under 1 in 500 edits.</li><li>Ship export to PDF on every platform on the same day.</li>' },
+  hPrice: { k: 'h2', html: 'Pricing' },
+  price: { k: 'p', html: 'The free tier stays as it is today. Teams move to one paid plan at $8 per seat per month, billed yearly, with a 30-day trial that starts when the second member joins. We looked at a usage-based plan and set it aside, because it was hard to explain on a single screen and support expected more billing questions.' },
+  hTime: { k: 'h2', html: 'Timeline' },
+  time: { k: 'table', html: '<tr><th>Date</th><th>Milestone</th><th>Owner</th></tr><tr><td>Jan 12</td><td>Sync beta to 200 teams</td><td>Jun Park</td></tr><tr><td>Feb 02</td><td>Pricing page and trial flow</td><td>Tomas Reyes</td></tr><tr><td>Feb 23</td><td>Export to PDF, all platforms</td><td>Priya Nair</td></tr><tr><td>Mar 09</td><td>Public launch</td><td>Ada Okafor</td></tr>' },
+  hCheck: { k: 'h2', html: 'Launch checklist' },
+  check: { k: 'checks', html: '', items: [['Draft the launch post', true], ['Record the 60-second demo', false], ['Brief support on the trial rules', false], ['Update the help center', false]] },
+};
+const ORDER_V1 = ['title', 'meta', 'hSum', 'sum', 'hGoals', 'goals'];
+const ORDER_V2 = [...ORDER_V1, 'hPrice', 'price'];
+const ORDER_V3 = [...ORDER_V2, 'hTime', 'time', 'hCheck', 'check'];
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const snap = (order) => order.map((id) => ({ id, ...clone(B[id]) }));
+
+let doc = snap(ORDER_V3);
+let versions = [
+  { v: 1, at: '09:12', note: 'First draft', blocks: snap(ORDER_V1) },
+  { v: 2, at: '09:20', note: 'Added Pricing', blocks: snap(ORDER_V2) },
+  { v: 3, at: '09:31', note: 'Added Timeline and Launch checklist', blocks: snap(ORDER_V3) },
+];
+let viewing = null; // a version number while looking at an old version
+
+const blockHTML = (b) => {
+  const inner = {
+    h1: () => `<h1>${b.html}</h1>`,
+    h2: () => `<h2>${b.html}</h2>`,
+    meta: () => `<p class="meta">${b.html}</p>`,
+    p: () => `<p>${b.html}</p>`,
+    ul: () => `<ul>${b.html}</ul>`,
+    table: () => `<table>${b.html}</table>`,
+    checks: () => b.items.map(([t, d], i) => `<div class="check${d ? ' done' : ''}" data-i="${i}" role="checkbox" aria-checked="${d}" tabindex="0"><span class="box"><svg class="ico" style="width:12px;height:12px;stroke-width:2.4"><use href="#i-check"/></svg></span><span>${esc(t)}</span></div>`).join(''),
+  }[b.k]();
+  return `<div class="blk${b.edited ? ' edited' : ''}" data-id="${b.id}" data-k="${b.k}">${inner}</div>`;
+};
+
+function renderDoc(blocks = doc) {
+  $('#paper').innerHTML = blocks.map(blockHTML).join('');
+  renderOutline(blocks);
+}
+function renderOutline(blocks = doc) {
+  $('#outline').innerHTML = blocks.filter((b) => b.k === 'h2').map((b, i) =>
+    `<button class="row" onclick="jump('${b.id}')"><span class="n">${String(i + 1).padStart(2, '0')}</span><span class="t"><b>${b.html}</b></span>${ico('doc')}</button>`).join('');
+}
+function renderVersions() {
+  const cur = versions[versions.length - 1].v;
+  $('#versions').innerHTML = [...versions].reverse().map((v) =>
+    `<button class="row" onclick="viewVersion(${v.v})"><span class="n">v${v.v}</span><span class="t"><b>${esc(v.note)}</b><small>Today ${v.at} · ${v.blocks.length} blocks</small></span>${v.v === cur ? '<span class="tag">Current</span>' : ico('clock')}</button>`).join('');
+}
+
+/* checklist clicks */
+$('#paper').addEventListener('click', (e) => {
+  const c = e.target.closest('.check'); if (!c || viewing) return;
+  const b = doc.find((x) => x.id === 'check'); const i = +c.dataset.i;
+  b.items[i][1] = !b.items[i][1];
+  c.classList.toggle('done'); c.setAttribute('aria-checked', b.items[i][1]);
+});
+$('#paper').addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && e.target.closest('.check')) { e.preventDefault(); e.target.click(); } });
+
+/* ---------- views and tabs ---------- */
+function moveInd() {
+  const t = $('.tab.on'); const ind = $('#ind');
+  ind.style.left = t.offsetLeft + 'px'; ind.style.width = t.offsetWidth + 'px';
+}
+function setView(v) {
+  $$('.tab').forEach((t) => t.classList.toggle('on', t.dataset.v === v));
+  $$('.view').forEach((x) => x.classList.toggle('on', x.id === 'v-' + v));
+  if (v === 'versions') renderVersions();
+  moveInd(); hideSel();
+}
+function jump(id) {
+  setView('doc');
+  requestAnimationFrame(() => {
+    const el = $(`.blk[data-id="${id}"]`); if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    flash(el);
+  });
+}
+function flash(el) { el.classList.remove('fresh'); void el.offsetWidth; el.classList.add('fresh'); }
+
+function viewVersion(n) {
+  const cur = versions[versions.length - 1].v;
+  if (n === cur) { backToLatest(); setView('doc'); return; }
+  viewing = n;
+  const v = versions.find((x) => x.v === n);
+  renderDoc(v.blocks);
+  $('#bannerText').textContent = `Viewing v${n}: ${v.note} (today ${v.at}). The canvas is read-only until you go back.`;
+  $('#banner').classList.add('on');
+  setView('doc');
+}
+function backToLatest() { viewing = null; $('#banner').classList.remove('on'); renderDoc(); }
+function restore() {
+  const v = versions.find((x) => x.v === viewing);
+  doc = clone(v.blocks);
+  const n = viewing; backToLatest();
+  commit(`Restored v${n}`);
+  aiSay(`I restored v${n}. Nothing is lost: the version you left is still in the history.`, { id: doc[0].id, title: `Restored v${n}`, sub: `v${versions.at(-1).v} · from history` });
+}
+function commit(note) {
+  const v = versions.at(-1).v + 1;
+  const d = new Date();
+  versions.push({ v, at: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, note, blocks: clone(doc) });
+  const chip = $('#vchip'); chip.textContent = 'v' + v; chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump');
+  if ($('#v-versions').classList.contains('on')) renderVersions();
+}
+function setBusy(on) { $('#sdot').classList.toggle('busy', on); $('#stext').textContent = on ? 'Lumen is editing' : 'Saved'; }
+
+/* ---------- chat ---------- */
+const thread = $('#thread');
+const scrollDown = () => thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' });
+function userSay(text, quote) {
+  const m = document.createElement('div'); m.className = 'msg user';
+  m.innerHTML = (quote ? `<div class="quote">${esc(quote)}</div>` : '') + esc(text);
+  thread.appendChild(m); scrollDown();
+}
+function editCard(e) {
+  return `<button class="edit" onclick="jump('${e.id}')"><span class="eic">${ico('pen')}</span><span><b>${esc(e.title)}</b><span class="es">${esc(e.sub)}</span></span></button>`;
+}
+function aiSay(text, edit, instant) {
+  const m = document.createElement('div'); m.className = 'msg ai';
+  m.innerHTML = `<span class="av"></span><div class="body"><p></p></div>`;
+  const p = $('p', m);
+  if (instant) p.textContent = text;
+  else text.split(' ').forEach((w, i) => { const s = document.createElement('span'); s.className = 'w'; s.style.animationDelay = i * 26 + 'ms'; s.textContent = w + ' '; p.appendChild(s); });
+  if (edit) $('.body', m).insertAdjacentHTML('beforeend', editCard(edit));
+  thread.appendChild(m); scrollDown();
+  return m;
+}
+function thinking(label) {
+  const m = document.createElement('div'); m.className = 'msg ai';
+  m.innerHTML = `<span class="av" style="animation:pulse 1s ease-in-out infinite"></span><div class="think"><span class="shimmer">${esc(label)}</span></div>`;
+  thread.appendChild(m); scrollDown(); return m;
+}
+
+/* seeded conversation */
+[
+  ['u', 'Draft a launch brief for the Field Notes Q1 release. Keep it to one page.'],
+  ['a', 'Here is a first draft in the canvas: a summary and three goals. I left pricing out until we agree on it.', { id: 'sum', title: 'Created the brief', sub: 'v1 · 6 blocks' }],
+  ['u', 'Add pricing. One paid plan, $8 a seat, yearly.'],
+  ['a', 'Added a Pricing section. I also noted why we set the usage-based plan aside, since the review will ask.', { id: 'price', title: 'Added Pricing', sub: 'v2 · +2 blocks' }],
+  ['u', 'Now a timeline and a launch checklist.'],
+  ['a', 'Done. The timeline has four milestones with owners, and the checklist has the first item ticked.', { id: 'time', title: 'Added Timeline and Launch checklist', sub: 'v3 · +4 blocks' }],
+].forEach(([w, t, e]) => w === 'u' ? userSay(t) : aiSay(t, e, true));
+thread.insertAdjacentHTML('beforeend', '<p class="hint">Select text in a paragraph to tighten, expand or ask about it.</p>');
+
+/* composer */
+const ta = $('#ta'); let busy = false; let attached = null; let addedQuestions = false;
+const sync = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; $('#send').disabled = busy || !ta.value.trim(); };
+ta.addEventListener('input', sync);
+ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+function clearAttach() { attached = null; $('#attach').classList.remove('on'); }
+
+async function send() {
+  const text = ta.value.trim(); if (!text || busy) return;
+  busy = true; ta.value = ''; sync();
+  const q = attached; clearAttach();
+  userSay(text, q && q.text);
+  const t = thinking(q ? 'Reading the selection' : 'Editing the canvas'); setBusy(true);
+  await sleep(1300);
+  t.remove();
+  if (q) {
+    aiSay(`That paragraph is about the ${q.label.toLowerCase()} section. Short answer: it holds up, but the review will want one number to back it. I can add that if you want.`);
+  } else if (!addedQuestions) {
+    addedQuestions = true;
+    doc.push({ id: 'hQ', k: 'h2', html: 'Open questions', edited: true }, { id: 'q', k: 'ul', edited: true, html: '<li>Do existing teams keep their current seat count on the trial?</li><li>Who answers billing questions in the first week?</li>' });
+    renderDoc(); commit('Added Open questions');
+    aiSay('I added an Open questions section at the end with the two things the brief does not answer yet.', { id: 'hQ', title: 'Added Open questions', sub: `v${versions.at(-1).v} · +2 blocks` });
+    jump('hQ');
+  } else {
+    aiSay('Noted. This template replies from a script, so try selecting a paragraph in the canvas to see the edit flow.');
+  }
+  setBusy(false); busy = false; sync();
+}
+
+/* ---------- selection toolbar ---------- */
+const selbar = $('#selbar'); let sel = null;
+function hideSel() { selbar.classList.remove('on'); sel = null; }
+document.addEventListener('selectionchange', () => {
+  const s = getSelection();
+  if (viewing || !s || s.isCollapsed || !s.rangeCount) return hideSel();
+  const node = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement);
+  const blk = node && node.closest('#paper .blk[data-k="p"]');
+  if (!blk || !blk.contains(s.focusNode)) return hideSel();
+  const r = s.getRangeAt(0).getBoundingClientRect();
+  sel = { id: blk.dataset.id, text: s.toString().trim() };
+  selbar.style.left = Math.max(12, Math.min(innerWidth - 300, r.left + r.width / 2 - 140)) + 'px';
+  selbar.style.top = Math.max(12, r.top - 48) + 'px';
+  selbar.classList.add('on');
+});
+$('#cbody').addEventListener('scroll', hideSel);
+
+const TIGHT = {
+  sum: 'Field Notes is a notebook app for researchers who work offline. Q1 adds device sync, shared team tags and PDF export. The target is 4,000 paying teams by the end of March, mostly from the free base.',
+  price: 'The free tier stays. Teams get one paid plan: $8 per seat per month, billed yearly, with a 30-day trial that starts when a second member joins. We set aside usage-based pricing because it was hard to explain.',
+};
+const MORE = {
+  sum: ' Sync is the reason most teams have asked to pay, so the launch post leads with it.',
+  price: ' Teams that are already on the free tier keep their notes and tags if they decide not to upgrade.',
+};
+function sectionOf(id) {
+  const i = doc.findIndex((b) => b.id === id);
+  for (let j = i; j >= 0; j--) if (doc[j].k === 'h2') return doc[j].html;
+  return 'Summary';
+}
+async function selAction(kind) {
+  if (!sel) return;
+  const { id, text } = sel; const label = sectionOf(id);
+  getSelection().removeAllRanges(); hideSel();
+  if (kind === 'ask') {
+    attached = { id, text, label };
+    $('#attachText').textContent = `"${text}"`; $('#attach').classList.add('on');
+    if (document.documentElement.classList.contains('chat-off')) toggleChat();
+    ta.focus(); return;
+  }
+  if (busy) return; busy = true; sync();
+  userSay(kind === 'tighten' ? `Tighten the ${label} paragraph.` : `Expand the ${label} paragraph a little.`, text);
+  const t = thinking(kind === 'tighten' ? 'Tightening' : 'Expanding'); setBusy(true);
+  await sleep(1200); t.remove();
+  const b = doc.find((x) => x.id === id);
+  const before = b.html.split(' ').length;
+  if (kind === 'tighten') b.html = TIGHT[id] || b.html.split('. ')[0] + '.';
+  else b.html = b.html + (MORE[id] || ' This needs one more pass with the team before Friday.');
+  b.edited = true;
+  const after = b.html.split(' ').length;
+  renderDoc(); commit(`${kind === 'tighten' ? 'Tightened' : 'Expanded'} ${label}`);
+  aiSay(kind === 'tighten' ? `Tightened it from ${before} to ${after} words and kept every number.` : `Added one sentence. It is now ${after} words.`,
+    { id, title: `${kind === 'tighten' ? 'Tightened' : 'Expanded'} ${label}`, sub: `v${versions.at(-1).v} · ${before} → ${after} words` });
+  jump(id); setBusy(false); busy = false; sync();
+}
+
+/* ---------- chrome ---------- */
+function toggleChat() {
+  const off = document.documentElement.classList.toggle('chat-off');
+  $('#chatToggle').classList.toggle('on', !off); $('#chatToggle').setAttribute('aria-pressed', !off);
+  $('#expandBtn use').setAttribute('href', off ? '#i-min' : '#i-max');
+}
+function toggleTheme() { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'light' ? 'dark' : 'light'; }
+let tt; function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), 1800); }
+document.addEventListener('keydown', (e) => {
+  if (e.key === '\\' && document.activeElement !== ta) { e.preventDefault(); toggleChat(); }
+  if (e.key === 'Escape') hideSel();
+});
+addEventListener('resize', moveInd);
+
+renderDoc();
+moveInd();
+document.fonts && document.fonts.ready.then(moveInd);
+</script>
+</body>
+</html>

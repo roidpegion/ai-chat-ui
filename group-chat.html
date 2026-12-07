@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumen Rooms</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: rooms sidebar | room thread | side panel (Brief or Thread).
+   A team chat where the assistant is one member of the room. Type @ to mention someone; @Lumen gets an answer.
+   Lumen's summaries can be added to the room brief, which keeps decisions, action items and files.
+   Graphite Sand, dark by default with a light theme. Design only: all people, rooms and messages are made up. */
+@property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+:root {
+  color-scheme: dark;
+  --bg: #0b0b0a; --panel: #111110; --raise: #191917; --line: #262521;
+  --fg: #ecebe6; --muted: #8d8b82; --accent: #e9dcc0; --beam1: #b9a47c; --beam2: #f3eee2; --ok: #9cc49a;
+  --sans: "Geist", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+  --t-fast: 180ms;
+  --pw: 320px;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f1ea; --panel: #ece8df; --raise: #ffffff; --line: #dcd6c9; --fg: #1c1b18; --muted: #6f6b62; --accent: #8a6d3b; --beam1: #c9b48a; --beam2: #e8dcc0; --ok: #4f8a4c;
+}
+html.panel-off { --pw: 0px; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+input, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 1.5px solid color-mix(in oklab, var(--accent) 70%, transparent); outline-offset: 2px; border-radius: 8px; }
+svg { display: block; flex: none; }
+.ico { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+p { margin: 0; }
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+
+.app { height: 100%; display: grid; grid-template-columns: 248px minmax(0, 1fr) var(--pw); transition: grid-template-columns .55s var(--ease-out); }
+
+/* ---------- sidebar ---------- */
+.sb { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
+.ws { display: flex; align-items: center; gap: 10px; padding: 16px 14px 12px; }
+.ws .logo { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-weight: 650; font-size: 13px; color: var(--bg); background: linear-gradient(135deg, var(--beam2), var(--beam1)); }
+.ws b { font-weight: 550; display: block; line-height: 1.2; }
+.ws small { color: var(--muted); font-size: 12px; }
+.search { margin: 0 12px 8px; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.search kbd { margin-left: auto; font-family: var(--mono); font-size: 11px; }
+.nav { flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
+.grp { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; padding: 14px 8px 6px; }
+.item { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 8px; color: var(--muted); text-align: left; transition: color var(--t-fast), background var(--t-fast); }
+.item:hover { color: var(--fg); background: color-mix(in oklab, var(--fg) 5%, transparent); }
+.item.on { color: var(--fg); background: color-mix(in oklab, var(--accent) 12%, transparent); }
+.item .hash { font-family: var(--mono); opacity: .6; width: 14px; text-align: center; }
+.item .badge { margin-left: auto; font-size: 11px; font-family: var(--mono); padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--bg); }
+.item.unread { color: var(--fg); font-weight: 520; }
+.pres { position: relative; }
+.pres::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); border: 2px solid var(--panel); }
+.pres.away::after { background: var(--muted); }
+.me { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.me .sp { flex: 1; }
+
+/* avatars */
+.ava { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; font-size: 10px; font-weight: 600; color: #141312; flex: none; }
+.ava.lg { width: 34px; height: 34px; border-radius: 10px; font-size: 13px; }
+.ava.lumen { background: conic-gradient(from var(--a), var(--beam1), var(--beam2), var(--beam1)); animation: spin 8s linear infinite; position: relative; }
+.ava.lumen::after { content: ""; position: absolute; inset: 30%; border-radius: 50%; background: var(--bg); }
+
+/* ---------- main ---------- */
+.main { min-width: 0; display: flex; flex-direction: column; position: relative; }
+.top { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.top h1 { margin: 0; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.top h1 span { font-family: var(--mono); color: var(--muted); font-weight: 400; }
+.top .topic { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.top .sp { flex: 1; }
+.stack { display: flex; align-items: center; }
+.stack .ava { border: 2px solid var(--bg); margin-left: -6px; width: 26px; height: 26px; }
+.stack small { margin-left: 8px; color: var(--muted); font-size: 12px; }
+.iconbtn { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: var(--muted); transition: color var(--t-fast), background var(--t-fast); }
+.iconbtn:hover, .iconbtn.on { color: var(--fg); background: color-mix(in oklab, var(--fg) 6%, transparent); }
+.ask { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-radius: 10px; border: 1px solid color-mix(in oklab, var(--accent) 35%, var(--line)); font-size: 13px; transition: background var(--t-fast), transform .35s var(--spring); }
+.ask:hover { background: color-mix(in oklab, var(--accent) 10%, transparent); }
+.ask:active { transform: scale(.96); }
+.ask .ava { width: 18px; height: 18px; border-radius: 50%; }
+
+.feed { flex: 1; overflow-y: auto; padding: 8px 0 12px; }
+.day { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; padding: 14px 20px 6px; }
+.day::before, .day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.m { position: relative; display: grid; grid-template-columns: 34px 1fr; gap: 12px; padding: 6px 20px; transition: background var(--t-fast); animation: rise .45s var(--ease-out) both; }
+.m:hover { background: color-mix(in oklab, var(--fg) 3%, transparent); }
+.m.cont { padding-top: 1px; }
+.m.cont .ava { visibility: hidden; height: 0; }
+.m .h { display: flex; align-items: baseline; gap: 8px; }
+.m .h b { font-weight: 560; }
+.m .h time { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+.m .h .bot { font-size: 10px; padding: 1px 6px; border-radius: 5px; background: color-mix(in oklab, var(--accent) 15%, transparent); color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+.m .txt { color: color-mix(in oklab, var(--fg) 92%, var(--muted)); overflow-wrap: anywhere; }
+.mention { color: var(--accent); background: color-mix(in oklab, var(--accent) 12%, transparent); padding: 0 3px; border-radius: 4px; }
+.reacts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.rx { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: color-mix(in oklab, var(--raise) 70%, transparent); transition: border-color var(--t-fast), transform .35s var(--spring); }
+.rx b { font-weight: 500; font-family: var(--mono); color: var(--muted); }
+.rx.me { border-color: color-mix(in oklab, var(--accent) 55%, var(--line)); background: color-mix(in oklab, var(--accent) 10%, transparent); }
+.rx.me b { color: var(--accent); }
+.rx:active { transform: scale(.88); }
+.replies { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--accent); padding: 3px 8px 3px 4px; border-radius: 8px; transition: background var(--t-fast); }
+.replies:hover { background: color-mix(in oklab, var(--accent) 10%, transparent); }
+.replies .mini { display: flex; }
+.replies .mini .ava { width: 18px; height: 18px; border-radius: 5px; font-size: 8px; margin-right: -4px; border: 1.5px solid var(--bg); }
+.replies small { color: var(--muted); margin-left: 4px; }
+.hover { position: absolute; right: 20px; top: -12px; display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--raise); border: 1px solid var(--line); opacity: 0; transform: translateY(4px); pointer-events: none; transition: opacity .15s, transform .3s var(--spring); }
+.m:hover .hover { opacity: 1; transform: none; pointer-events: auto; }
+.hover button { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--muted); font-size: 14px; }
+.hover button:hover { color: var(--fg); background: color-mix(in oklab, var(--fg) 7%, transparent); }
+
+/* lumen card */
+.lcard { margin-top: 8px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in oklab, var(--raise) 85%, transparent); overflow: hidden; max-width: 560px; position: relative; }
+.lcard::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: linear-gradient(90deg, transparent, var(--beam2), transparent); opacity: .6; }
+.lcard .lh { padding: 12px 14px 4px; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.lcard .sec { padding: 6px 14px; }
+.lcard .sec h4 { margin: 0 0 4px; font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.lcard ul { margin: 0; padding-left: 18px; }
+.lcard li { margin: 2px 0; }
+.own { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); margin-left: 4px; }
+.own .ava { width: 16px; height: 16px; border-radius: 5px; font-size: 8px; }
+.lcard .acts { display: flex; gap: 6px; padding: 10px 14px 12px; border-top: 1px solid var(--line); margin-top: 6px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 9px; border: 1px solid var(--line); font-size: 13px; transition: border-color var(--t-fast), background var(--t-fast), transform .35s var(--spring); }
+.btn:hover { border-color: color-mix(in oklab, var(--accent) 40%, var(--line)); }
+.btn:active { transform: scale(.96); }
+.btn.solid { background: var(--accent); color: var(--bg); border-color: transparent; }
+.btn.done { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 40%, var(--line)); background: none; pointer-events: none; }
+.w { display: inline; animation: unblur .5s var(--ease-out) both; }
+
+.typing { height: 22px; padding: 0 20px; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.typing .dots { display: inline-flex; gap: 3px; }
+.typing .dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--muted); animation: blink 1s infinite; }
+.typing .dots i:nth-child(2) { animation-delay: .15s; }
+.typing .dots i:nth-child(3) { animation-delay: .3s; }
+.shimmer { background: linear-gradient(90deg, var(--muted) 0%, var(--fg) 50%, var(--muted) 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shim 1.6s linear infinite; }
+
+.dock { padding: 0 18px 16px; position: relative; }
+.composer { border: 1px solid var(--line); background: var(--raise); border-radius: 14px; padding: 8px; transition: border-color var(--t-fast), box-shadow var(--t-fast); }
+.composer:focus-within { border-color: color-mix(in oklab, var(--accent) 50%, var(--line)); box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 7%, transparent); }
+.composer textarea { width: 100%; box-sizing: border-box; border: 0; background: none; resize: none; outline: none; padding: 4px 6px; min-height: 22px; max-height: 160px; font-size: 14px; }
+.composer textarea::placeholder { color: var(--muted); }
+.crow { display: flex; align-items: center; gap: 4px; }
+.crow .sp { flex: 1; }
+.crow .hintk { font-size: 12px; color: var(--muted); margin-right: 8px; }
+.crow .hintk kbd { font-family: var(--mono); }
+.send { width: 30px; height: 30px; border-radius: 9px; background: var(--accent); color: var(--bg); display: grid; place-items: center; transition: transform .35s var(--spring), opacity .2s; }
+.send:disabled { opacity: .35; cursor: default; }
+.send:not(:disabled):hover { transform: scale(1.08); }
+
+.pop { position: absolute; left: 18px; bottom: calc(100% - 4px); width: 280px; background: var(--raise); border: 1px solid var(--line); border-radius: 12px; padding: 4px;
+  box-shadow: 0 20px 50px -16px rgba(0, 0, 0, .6); opacity: 0; transform: translateY(6px) scale(.97); transform-origin: bottom left; pointer-events: none; transition: opacity .15s, transform .35s var(--spring); z-index: 5; }
+.pop.on { opacity: 1; transform: none; pointer-events: auto; }
+.pop .opt { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border-radius: 8px; text-align: left; }
+.pop .opt small { color: var(--muted); margin-left: auto; font-size: 12px; }
+.pop .opt.sel { background: color-mix(in oklab, var(--accent) 13%, transparent); }
+.pop .ph { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; padding: 6px 8px 4px; }
+
+/* ---------- side panel ---------- */
+.side { min-width: 0; overflow: hidden; background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+.side > * { min-width: 300px; }
+.stabs { position: relative; display: flex; gap: 2px; margin: 12px 14px; padding: 3px; border-radius: 10px; background: color-mix(in oklab, var(--fg) 5%, transparent); }
+.stab { position: relative; z-index: 1; flex: 1; padding: 5px 10px; border-radius: 7px; font-size: 13px; color: var(--muted); transition: color var(--t-fast); }
+.stab.on { color: var(--fg); }
+.stabs .ind { position: absolute; top: 3px; bottom: 3px; border-radius: 7px; background: var(--raise); border: 1px solid var(--line); transition: left .45s var(--spring), width .45s var(--spring); }
+.pane { display: none; flex: 1; overflow-y: auto; padding: 0 14px 20px; }
+.pane.on { display: block; animation: rise .4s var(--ease-out) both; }
+.blk { margin-bottom: 18px; }
+.blk h3 { margin: 0 0 8px; font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.blk h3 span { font-family: var(--mono); }
+.dec { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); margin-bottom: 6px; font-size: 13px; background: color-mix(in oklab, var(--raise) 70%, transparent); }
+.dec small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; font-family: var(--mono); }
+.todo { display: flex; align-items: flex-start; gap: 10px; padding: 7px 4px; font-size: 13px; cursor: pointer; border-radius: 8px; }
+.todo .box { width: 15px; height: 15px; border-radius: 5px; border: 1.5px solid var(--muted); margin-top: 2px; display: grid; place-items: center; transition: background .25s, border-color .25s; flex: none; }
+.todo .box svg { width: 11px; height: 11px; color: var(--bg); opacity: 0; transform: scale(.4); transition: opacity .2s, transform .35s var(--spring); stroke-width: 2.6; }
+.todo.done .box { background: var(--accent); border-color: var(--accent); }
+.todo.done .box svg { opacity: 1; transform: none; }
+.todo.done .tt { color: var(--muted); text-decoration: line-through; }
+.todo .tt { flex: 1; }
+.todo .due { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.file { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; font-size: 13px; }
+.file:hover { background: color-mix(in oklab, var(--fg) 4%, transparent); }
+.file .fi { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: color-mix(in oklab, var(--accent) 12%, transparent); color: var(--accent); }
+.file small { display: block; color: var(--muted); font-size: 11px; }
+.fresh { animation: fresh 2.4s var(--ease-out); }
+.thr .m { padding: 6px 0; grid-template-columns: 28px 1fr; }
+.thr .m .ava.lg { width: 28px; height: 28px; font-size: 11px; }
+.thr .m:hover { background: none; }
+.thr .div { color: var(--muted); font-size: 12px; margin: 6px 0; display: flex; align-items: center; gap: 8px; }
+.thr .div::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.empty { color: var(--muted); font-size: 13px; padding: 8px 2px; }
+
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; background: var(--raise); border: 1px solid var(--line); padding: 9px 14px; border-radius: 10px; font-size: 13px; transition: opacity .25s, transform .45s var(--spring); z-index: 40; pointer-events: none; }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+@keyframes spin { to { --a: 360deg; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes unblur { from { opacity: 0; filter: blur(4px); } }
+@keyframes blink { 50% { opacity: .25; } }
+@keyframes shim { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes fresh { 0% { background: color-mix(in oklab, var(--accent) 22%, transparent); } 100% { background: transparent; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="M21 11.5 12.5 20a5 5 0 0 1-7-7L14 4.5a3.3 3.3 0 0 1 4.7 4.7L10.2 17.7a1.7 1.7 0 0 1-2.4-2.4L15.5 7.6"/></symbol>
+  <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v5"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="sb">
+    <div class="ws"><span class="logo">FN</span><div><b>Field Notes</b><small>12 members · Lumen on</small></div></div>
+    <div class="search"><svg class="ico"><use href="#i-search"/></svg>Search<kbd>Ctrl K</kbd></div>
+    <nav class="nav" id="nav"></nav>
+    <div class="me"><span class="ava pres" style="background:#d9c39a">AO</span><div><b style="font-weight:520">Ada Okafor</b><br><small style="color:var(--muted);font-size:12px">Product lead</small></div><span class="sp"></span><button class="iconbtn" onclick="toggleTheme()" title="Theme"><svg class="ico"><use href="#i-sun"/></svg></button></div>
+  </aside>
+
+  <main class="main">
+    <header class="top">
+      <h1><span>#</span><b id="rname" style="font-weight:600"></b></h1>
+      <span class="topic" id="rtopic"></span>
+      <span class="sp"></span>
+      <div class="stack" id="stack"></div>
+      <button class="ask" onclick="askLumen()"><span class="ava lumen"></span>Ask Lumen</button>
+      <button class="iconbtn on" id="panelBtn" onclick="togglePanel()" title="Toggle panel"><svg class="ico"><use href="#i-panel"/></svg></button>
+    </header>
+    <div class="feed" id="feed"></div>
+    <div class="typing" id="typing"></div>
+    <div class="dock">
+      <div class="pop" id="pop" role="listbox"></div>
+      <div class="composer">
+        <textarea id="ta" rows="1"></textarea>
+        <div class="crow">
+          <button class="iconbtn" onclick="toast('Attachments are design only')" title="Attach"><svg class="ico"><use href="#i-clip"/></svg></button>
+          <button class="iconbtn" onclick="insertAt()" title="Mention"><svg class="ico"><use href="#i-at"/></svg></button>
+          <span class="sp"></span>
+          <span class="hintk"><kbd>@Lumen</kbd> to ask the assistant</span>
+          <button class="send" id="send" disabled onclick="send()" aria-label="Send"><svg class="ico"><use href="#i-up"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <aside class="side">
+    <div class="stabs"><span class="ind" id="ind"></span><button class="stab on" data-p="brief" onclick="setPane('brief')">Brief</button><button class="stab" data-p="thread" onclick="setPane('thread')">Thread</button></div>
+    <div class="pane on" id="p-brief"></div>
+    <div class="pane thr" id="p-thread"><p class="empty">Open a reply thread to read it here.</p></div>
+  </aside>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ico = (id) => `<svg class="ico"><use href="#i-${id}"/></svg>`;
+
+const PEOPLE = {
+  ada: { n: 'Ada Okafor', i: 'AO', c: '#d9c39a', role: 'Product lead', on: true },
+  priya: { n: 'Priya Nair', i: 'PN', c: '#a9c4a0', role: 'Engineering', on: true },
+  tomas: { n: 'Tomas Reyes', i: 'TR', c: '#b9b0dd', role: 'Growth', on: true },
+  jun: { n: 'Jun Park', i: 'JP', c: '#9ec0d8', role: 'Design', on: false },
+  mara: { n: 'Mara Lind', i: 'ML', c: '#dba79a', role: 'Support', on: true },
+  lumen: { n: 'Lumen', i: '', c: '', role: 'Assistant', bot: true, on: true },
+};
+const ME = 'ada';
+const ava = (id, lg) => id === 'lumen' ? `<span class="ava lumen${lg ? ' lg' : ''}"></span>` : `<span class="ava${lg ? ' lg' : ''}" style="background:${PEOPLE[id].c}">${PEOPLE[id].i}</span>`;
+const fmtText = (t) => esc(t).replace(/@(Lumen|Ada|Priya|Tomas|Jun|Mara)\b/g, '<span class="mention">@$1</span>');
+
+const ROOMS = {
+  launch: {
+    name: 'launch-q1', topic: 'Field Notes Q1 launch. Ship date Mar 09.', members: ['ada', 'priya', 'tomas', 'jun', 'mara'], extra: 7,
+    msgs: [
+      { w: 'tomas', t: '09:02', x: 'Pricing page draft is up. One plan, $8 a seat, yearly. Trial starts when the second member joins.', rx: [['👍', 3, false], ['🎉', 1, false]] },
+      { w: 'mara', t: '09:05', x: 'Support question: do teams on the trial keep their tags if they do not upgrade?', replies: 3, thread: [['tomas', '09:07', 'Yes. Notes and tags stay, they just lose sync.'], ['mara', '09:08', 'Great, I will put that in the help center.'], ['priya', '09:11', 'Sync stops at the end of the trial day, not at midnight. I will add a test for it.']] },
+      { w: 'priya', t: '09:14', x: 'Sync beta is at 186 of 200 teams. Conflict rate is 1 in 640 edits, under the 1 in 500 goal.', rx: [['🔥', 4, true]] },
+      { w: 'priya', t: '09:15', x: 'PDF export on Android is the long pole. I need one more week, which puts it at Mar 02.' },
+      { w: 'jun', t: '09:31', x: 'Demo storyboard is done. I can record the 60-second video on Thursday if the export screen is stable by then.' },
+      { w: 'ada', t: '09:40', x: 'Mar 02 for Android export still clears the Mar 09 launch. Let us keep the date and cut the tablet layout if we have to.', rx: [['✅', 4, false]] },
+      { w: 'tomas', t: '09:44', x: '@Lumen can you summarize where we are for the Monday review?' },
+      { w: 'lumen', t: '09:44', x: 'Here is where the launch stands as of this morning.', card: 'launch' },
+    ],
+  },
+  design: {
+    name: 'design-review', topic: 'Weekly crit, Thursdays 2 PM.', members: ['jun', 'ada', 'priya'], extra: 2,
+    msgs: [
+      { w: 'jun', t: 'Tue', x: 'New export sheet mocks are in the file. Two options for the page size picker.' },
+      { w: 'ada', t: 'Tue', x: 'Option B. Fewer taps, and it matches the share sheet.', rx: [['👍', 2, false]] },
+      { w: 'priya', t: 'Tue', x: 'B works for us too. The preview needs a loading state on slow devices.' },
+      { w: 'jun', t: 'Wed', x: 'Added the loading state. Crit is Thursday at 2.' },
+    ],
+  },
+  support: {
+    name: 'support-escalations', topic: 'Anything a customer is waiting on.', members: ['mara', 'priya', 'ada'], extra: 4,
+    msgs: [
+      { w: 'mara', t: 'Mon', x: 'Northbeam Labs says two devices show different tag lists after going offline.' },
+      { w: 'priya', t: 'Mon', x: 'Known bug in the beta, fixed in build 412. I will ask them to update.' },
+      { w: 'mara', t: 'Mon', x: 'Updated and confirmed fixed. Closing it.', rx: [['🙌', 2, false]] },
+    ],
+  },
+};
+const BRIEF = {
+  launch: {
+    dec: [['One paid plan, $8 a seat, billed yearly', 'Jan 08 · Tomas'], ['Launch date stays Mar 09', 'Today · Ada']],
+    todo: [['Pricing page and trial flow', 'tomas', 'Feb 02', false], ['Record the 60-second demo', 'jun', 'Thu', false], ['Help center: trial and tags', 'mara', 'Feb 10', true]],
+    files: [['Q1 launch brief', 'Doc · edited 20 min ago'], ['Pricing page v2', 'Figma · Tomas']],
+  },
+  design: { dec: [['Export sheet: option B', 'Tue · Ada']], todo: [['Loading state for preview', 'jun', 'Wed', true]], files: [['Export sheet mocks', 'Figma · Jun']] },
+  support: { dec: [], todo: [['Watch for tag sync reports after build 412', 'mara', 'Fri', false]], files: [] },
+};
+const CARDS = {
+  launch: {
+    head: 'Summary of 41 messages since Monday',
+    sections: [
+      ['Decided', ['One paid plan at $8 a seat, billed yearly.', 'Launch stays on Mar 09. The tablet layout is the first thing to cut.']],
+      ['On track', ['Sync beta: 186 of 200 teams, 1 conflict in 640 edits.', 'Demo storyboard is done.']],
+      ['At risk', ['Android PDF export moves to Mar 02.']],
+    ],
+    todos: [['Android PDF export', 'priya', 'Mar 02'], ['Confirm the export screen is stable for the demo', 'jun', 'Wed']],
+    newDecisions: ['Tablet layout is the first thing to cut'],
+  },
+};
+
+let room = 'launch'; let busy = false;
+
+/* ---------- render ---------- */
+function renderNav() {
+  const rooms = [['launch', 0], ['design', 2], ['support', 0]];
+  const dms = ['priya', 'tomas', 'jun'];
+  $('#nav').innerHTML = `<div class="grp">Rooms</div>` + rooms.map(([id, n]) =>
+    `<button class="item${id === room ? ' on' : ''}${n && id !== room ? ' unread' : ''}" onclick="openRoom('${id}')"><span class="hash">#</span>${ROOMS[id].name}${n && id !== room ? `<span class="badge">${n}</span>` : ''}</button>`).join('') +
+    `<div class="grp">Direct</div>` + dms.map((p) => `<button class="item" onclick="toast('Direct messages are design only')"><span class="pres${PEOPLE[p].on ? '' : ' away'}">${ava(p)}</span>${PEOPLE[p].n}</button>`).join('') +
+    `<button class="item" onclick="askLumen()">${ava('lumen')}Lumen<span class="badge" style="background:none;color:var(--muted);font-family:var(--sans)">assistant</span></button>`;
+}
+function msgHTML(m, prev, i) {
+  const p = PEOPLE[m.w]; const cont = prev && prev.w === m.w && !m.card && !prev.card;
+  const rx = m.rx ? `<div class="reacts">${m.rx.map(([e, n, me], j) => `<button class="rx${me ? ' me' : ''}" onclick="react(${i},${j})">${e}<b>${n}</b></button>`).join('')}</div>` : '';
+  const rep = m.replies ? `<button class="replies" onclick="openThread(${i})"><span class="mini">${[...new Set(m.thread.map((r) => r[0]))].map((w) => ava(w)).join('')}</span>${m.replies} replies<small>Last at ${m.thread.at(-1)[1]}</small></button>` : '';
+  const card = m.card ? cardHTML(m.card, i) : '';
+  return `<div class="m${cont ? ' cont' : ''}" data-i="${i}">${ava(m.w, true)}<div>${cont ? '' : `<div class="h"><b>${p.n}</b>${p.bot ? '<span class="bot">Assistant</span>' : ''}<time>${m.t}</time></div>`}<div class="txt">${m.html || fmtText(m.x)}</div>${card}${rx}${rep}</div>
+    <div class="hover"><button onclick="react(${i},-1)" title="React">👍</button><button onclick="toast('Replies are design only')" title="Reply">${ico('reply')}</button><button onclick="toast('Pinned (design only)')" title="Pin">${ico('pin')}</button></div></div>`;
+}
+function cardHTML(key, i) {
+  const c = CARDS[key]; const added = c.added;
+  return `<div class="lcard"><div class="lh">${ico('doc')}${c.head}</div>` +
+    c.sections.map(([h, items]) => `<div class="sec"><h4>${h}</h4><ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('') +
+    `<div class="sec"><h4>Action items</h4><ul>${c.todos.map(([t, w, d]) => `<li>${esc(t)} <span class="own">${ava(w)}${PEOPLE[w].n.split(' ')[0]} · ${d}</span></li>`).join('')}</ul></div>` +
+    `<div class="acts"><button class="btn ${added ? 'done' : 'solid'}" onclick="addToBrief('${key}', this)">${added ? ico('check') + 'Added to brief' : ico('plus') + 'Add to brief'}</button><button class="btn" onclick="toast('Drafting a follow-up is design only')">Draft follow-up</button></div></div>`;
+}
+function renderFeed() {
+  const r = ROOMS[room];
+  $('#feed').innerHTML = `<div class="day">Today</div>` + r.msgs.map((m, i) => msgHTML(m, r.msgs[i - 1], i)).join('');
+  $('#feed').scrollTop = $('#feed').scrollHeight;
+}
+function renderBrief(fresh) {
+  const b = BRIEF[room];
+  $('#p-brief').innerHTML =
+    `<div class="blk"><h3>Decisions <span>${b.dec.length}</span></h3>${b.dec.length ? b.dec.map(([t, s], i) => `<div class="dec${fresh && fresh.dec && i >= fresh.dec ? ' fresh' : ''}">${esc(t)}<small>${esc(s)}</small></div>`).join('') : '<p class="empty">No decisions yet.</p>'}</div>` +
+    `<div class="blk"><h3>Action items <span>${b.todo.filter((t) => !t[3]).length} open</span></h3>${b.todo.map(([t, w, d, done], i) => `<div class="todo${done ? ' done' : ''}${fresh && fresh.todo && i >= fresh.todo ? ' fresh' : ''}" onclick="toggleTodo(${i})" role="checkbox" aria-checked="${done}" tabindex="0"><span class="box">${ico('check')}</span><span class="tt">${esc(t)}</span>${ava(w)}<span class="due">${d}</span></div>`).join('')}</div>` +
+    `<div class="blk"><h3>Files <span>${b.files.length}</span></h3>${b.files.length ? b.files.map(([t, s]) => `<div class="file"><span class="fi">${ico('doc')}</span><div>${esc(t)}<small>${esc(s)}</small></div></div>`).join('') : '<p class="empty">No files yet.</p>'}</div>`;
+}
+function renderTop() {
+  const r = ROOMS[room];
+  $('#rname').textContent = r.name; $('#rtopic').textContent = r.topic;
+  $('#stack').innerHTML = r.members.slice(0, 4).map((w) => ava(w)).join('') + `<small>+${r.extra}</small>`;
+  $('#ta').placeholder = `Message #${r.name}`;
+}
+function openRoom(id) { room = id; renderNav(); renderTop(); renderFeed(); renderBrief(); setPane('brief'); $('#p-thread').innerHTML = '<p class="empty">Open a reply thread to read it here.</p>'; }
+
+/* ---------- actions ---------- */
+function react(i, j) {
+  const m = ROOMS[room].msgs[i]; m.rx = m.rx || [];
+  if (j < 0) { j = m.rx.findIndex((r) => r[0] === '👍'); if (j < 0) { m.rx.push(['👍', 0, false]); j = m.rx.length - 1; } }
+  const r = m.rx[j]; r[2] = !r[2]; r[1] += r[2] ? 1 : -1;
+  if (r[1] === 0) m.rx.splice(j, 1);
+  const el = $(`.m[data-i="${i}"]`); el.outerHTML = msgHTML(m, ROOMS[room].msgs[i - 1], i);
+  const n = $(`.m[data-i="${i}"]`); n.style.animation = 'none';
+}
+function toggleTodo(i) { const t = BRIEF[room].todo[i]; t[3] = !t[3]; renderBrief(); }
+function addToBrief(key, btn) {
+  const c = CARDS[key]; if (c.added) return; c.added = true;
+  const b = BRIEF[room]; const fresh = { dec: b.dec.length, todo: b.todo.length };
+  (c.newDecisions || []).forEach((d) => b.dec.push([d, 'Today · from Lumen summary']));
+  c.todos.forEach(([t, w, d]) => b.todo.push([t, w, d, false]));
+  btn.className = 'btn done'; btn.innerHTML = ico('check') + 'Added to brief';
+  if (document.documentElement.classList.contains('panel-off')) togglePanel();
+  setPane('brief'); renderBrief(fresh);
+}
+function openThread(i) {
+  const m = ROOMS[room].msgs[i];
+  $('#p-thread').innerHTML = `<div class="m">${ava(m.w, true)}<div><div class="h"><b>${PEOPLE[m.w].n}</b><time>${m.t}</time></div><div class="txt">${fmtText(m.x)}</div></div></div>` +
+    `<div class="div">${m.replies} replies</div>` +
+    m.thread.map(([w, t, x]) => `<div class="m">${ava(w, true)}<div><div class="h"><b>${PEOPLE[w].n}</b><time>${t}</time></div><div class="txt">${fmtText(x)}</div></div></div>`).join('');
+  if (document.documentElement.classList.contains('panel-off')) togglePanel();
+  setPane('thread');
+}
+function moveInd() { const t = $('.stab.on'); $('#ind').style.left = t.offsetLeft + 'px'; $('#ind').style.width = t.offsetWidth + 'px'; }
+function setPane(p) { $$('.stab').forEach((t) => t.classList.toggle('on', t.dataset.p === p)); $$('.pane').forEach((x) => x.classList.toggle('on', x.id === 'p-' + p)); moveInd(); }
+function togglePanel() { const off = document.documentElement.classList.toggle('panel-off'); $('#panelBtn').classList.toggle('on', !off); }
+function toggleTheme() { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'light' ? 'dark' : 'light'; }
+let tt; function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), 1800); }
+
+/* ---------- composer with @mentions ---------- */
+const ta = $('#ta'); const pop = $('#pop'); let opts = []; let sel = 0;
+const sync = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; $('#send').disabled = busy || !ta.value.trim(); };
+function mentionQuery() { const m = ta.value.slice(0, ta.selectionStart).match(/(^|\s)@(\w*)$/); return m ? m[2].toLowerCase() : null; }
+function updatePop() {
+  const q = mentionQuery();
+  if (q === null) { pop.classList.remove('on'); return; }
+  opts = ['lumen', ...ROOMS[room].members.filter((w) => w !== ME)].filter((w) => PEOPLE[w].n.toLowerCase().includes(q));
+  if (!opts.length) { pop.classList.remove('on'); return; }
+  sel = Math.min(sel, opts.length - 1);
+  pop.innerHTML = '<div class="ph">Mention</div>' + opts.map((w, i) => `<button class="opt${i === sel ? ' sel' : ''}" role="option" aria-selected="${i === sel}" onmousedown="event.preventDefault();pick(${i})">${ava(w)}${PEOPLE[w].n}<small>${PEOPLE[w].role}</small></button>`).join('');
+  pop.classList.add('on');
+}
+function pick(i) {
+  const w = opts[i]; const pos = ta.selectionStart; const before = ta.value.slice(0, pos).replace(/@(\w*)$/, '@' + PEOPLE[w].n.split(' ')[0] + ' ');
+  ta.value = before + ta.value.slice(pos); ta.selectionStart = ta.selectionEnd = before.length;
+  pop.classList.remove('on'); sync(); ta.focus();
+}
+function insertAt() { ta.focus(); const p = ta.selectionStart; const pre = ta.value.slice(0, p); const add = (pre && !/\s$/.test(pre) ? ' ' : '') + '@'; ta.setRangeText(add, p, p, 'end'); sel = 0; updatePop(); sync(); }
+function askLumen() { ta.value = '@Lumen '; ta.focus(); ta.selectionStart = ta.selectionEnd = ta.value.length; sync(); }
+ta.addEventListener('input', () => { sel = 0; updatePop(); sync(); });
+ta.addEventListener('click', updatePop);
+ta.addEventListener('blur', () => setTimeout(() => pop.classList.remove('on'), 100));
+ta.addEventListener('keydown', (e) => {
+  if (pop.classList.contains('on')) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length; updatePop(); return; }
+    if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(sel); return; }
+    if (e.key === 'Escape') { pop.classList.remove('on'); return; }
+  }
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+});
+
+function now() { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+function post(m) { const r = ROOMS[room]; r.msgs.push(m); const i = r.msgs.length - 1; $('#feed').insertAdjacentHTML('beforeend', msgHTML(m, r.msgs[i - 1], i)); $('#feed').scrollTo({ top: $('#feed').scrollHeight, behavior: 'smooth' }); return i; }
+function typing(html) { $('#typing').innerHTML = html || ''; }
+
+async function send() {
+  const text = ta.value.trim(); if (!text || busy) return;
+  busy = true; ta.value = ''; sync(); pop.classList.remove('on');
+  const here = room;
+  post({ w: ME, t: now(), x: text });
+  if (/@lumen\b/i.test(text)) {
+    typing(`${ava('lumen')}<span class="shimmer">Lumen is reading ${ROOMS[here].msgs.length} messages in #${ROOMS[here].name}</span>`);
+    await sleep(1600); typing();
+    if (room === here) {
+      const reply = /summar|status|where/i.test(text) && here === 'launch'
+        ? 'Same as this morning, plus one change: the Android export date is the only thing at risk, and it still clears the launch by a week.'
+        : here === 'launch' ? 'Tomas owns the pricing page and trial flow, due Feb 02. Priya owns Android PDF export, now due Mar 02.'
+        : `I read #${ROOMS[here].name}. Nothing is waiting on you here right now.`;
+      const i = post({ w: 'lumen', t: now(), x: reply, html: reply.split(' ').map((w, k) => `<span class="w" style="animation-delay:${k * 24}ms">${esc(w)} </span>`).join('') });
+      ROOMS[here].msgs[i].html = null;
+    }
+  } else {
+    const who = ROOMS[here].members.find((w) => w !== ME && PEOPLE[w].on) || 'priya';
+    await sleep(700);
+    typing(`<span class="dots"><i></i><i></i><i></i></span>${PEOPLE[who].n} is typing`);
+    await sleep(1800); typing();
+    if (room === here) post({ w: who, t: now(), x: 'Got it. I will follow up here once I have checked.' });
+  }
+  busy = false; sync();
+}
+
+/* ---------- start ---------- */
+renderNav(); renderTop(); renderFeed(); renderBrief(); moveInd();
+document.fonts && document.fonts.ready.then(() => { moveInd(); $('#feed').scrollTop = $('#feed').scrollHeight; });
+addEventListener('resize', moveInd);
+setTimeout(() => {
+  typing(`<span class="dots"><i></i><i></i><i></i></span>Priya Nair is typing`);
+  setTimeout(() => { typing(); if (room === 'launch' && !busy) post({ w: 'priya', t: now(), x: 'Android export build is on the beta channel now. @Jun you can record on Thursday.' }); }, 2600);
+}, 2500);
+</script>
+</body>
+</html>

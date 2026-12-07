@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lune - invoice audit desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600&family=Manrope:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+@property --a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+:root {
+  --bg: #03050a; --p1: rgba(8, 11, 19, .5); --p2: #0b0f19; --p3: #121827; --p4: #1d2436;
+  --line: #172033; --line2: #243049; --line3: #36446a;
+  --ink: #eef2fb; --ink2: #a3adc4; --ink3: #687491; --ink4: #3e4862;
+  --moon: #dbe6ff; --glow: rgba(196, 214, 255, .5); --red: #ff6b7d; --amber: #f2c46d; --ok: #9fe3cf;
+  --ui: "Manrope", "Segoe UI", system-ui, sans-serif;
+  --disp: "Sora", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { background: radial-gradient(120% 90% at 75% 0%, #0b1224 0%, #050810 45%, var(--bg) 80%); color: var(--ink); font: 400 13px/1.5 var(--ui); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+svg { display: block; }
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-thumb { background: #222b40; border-radius: 3px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- night sky ---------- */
+.sky { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+.stars { position: absolute; left: 0; top: 0; width: 1px; height: 1px; border-radius: 50%; animation: twinkle 5s ease-in-out infinite; }
+.stars.s2 { animation-duration: 7s; animation-delay: -2s; }
+.stars.s3 { animation-duration: 3.4s; animation-delay: -1s; }
+@keyframes twinkle { 50% { opacity: .35; } }
+.drift { position: absolute; inset: 0; animation: drift 240s linear infinite; }
+@keyframes drift { to { transform: translateX(-6vw); } }
+.moonwrap { position: absolute; left: 74%; top: -48px; width: 210px; height: 210px; margin-left: -105px; animation: bob 14s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(8px); } }
+.halo { position: absolute; left: 50%; top: 50%; width: 980px; height: 980px; margin: -490px 0 0 -490px; border-radius: 50%; background: radial-gradient(circle, rgba(210, 225, 255, .22) 0%, rgba(190, 210, 255, .07) 14%, transparent 24%, transparent 40%, rgba(190, 210, 255, .06) 42.5%, rgba(220, 200, 255, .03) 45%, transparent 48%); }
+.moon { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 36% 32%, #fff 0%, #eef3fc 30%, #c7d1e4 66%, #8d99b2 100%); box-shadow: inset -30px -22px 60px rgba(14, 22, 44, .55), 0 0 50px 8px rgba(210, 225, 255, .45), 0 0 160px 50px rgba(160, 190, 255, .18); transition: box-shadow 1s var(--ease); }
+.moon::before { content: ""; position: absolute; inset: 0; border-radius: 50%; opacity: .55;
+  background: radial-gradient(circle at 30% 58%, rgba(120, 134, 162, .55) 0 7%, transparent 8%), radial-gradient(circle at 58% 30%, rgba(120, 134, 162, .4) 0 5%, transparent 6%), radial-gradient(circle at 66% 66%, rgba(120, 134, 162, .45) 0 10%, transparent 11%), radial-gradient(circle at 44% 80%, rgba(120, 134, 162, .35) 0 4%, transparent 5%), radial-gradient(ellipse at 50% 46%, rgba(130, 145, 172, .35) 0 22%, transparent 34%); }
+.moonwrap.flare .moon { box-shadow: inset -30px -22px 60px rgba(14, 22, 44, .4), 0 0 80px 24px rgba(230, 238, 255, .8), 0 0 260px 90px rgba(170, 200, 255, .35); }
+.shaft { position: absolute; inset: 0; background: linear-gradient(205deg, rgba(200, 218, 255, .09) 0%, rgba(200, 218, 255, .03) 30%, transparent 55%); }
+.shoot { position: absolute; top: 12%; left: 62%; width: 140px; height: 1px; background: linear-gradient(90deg, rgba(230, 238, 255, .95), transparent); transform: rotate(-24deg); opacity: 0; animation: shoot 13s linear infinite 4s; }
+.shoot::before { content: ""; position: absolute; left: -2px; top: -2px; width: 5px; height: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 2px #fff; }
+@keyframes shoot { 0% { opacity: 0; transform: rotate(-24deg) translateX(0); } 1% { opacity: 1; } 6% { opacity: 0; transform: rotate(-24deg) translateX(-420px); } 100% { opacity: 0; transform: rotate(-24deg) translateX(-420px); } }
+.mist { position: absolute; left: -10%; right: -10%; bottom: -30%; height: 60%; background: radial-gradient(ellipse at 50% 100%, rgba(80, 110, 180, .12), transparent 70%); animation: mist 30s ease-in-out infinite; }
+@keyframes mist { 50% { transform: translateX(4%); opacity: .7; } }
+
+/* ---------- frame ---------- */
+.app { position: relative; z-index: 1; height: 100vh; display: grid; grid-template-columns: 228px 352px minmax(0, 1fr) 276px; gap: 10px; padding: 10px; }
+.col { position: relative; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-top-color: #2e3a58; border-radius: 16px; background: linear-gradient(200deg, rgba(200, 218, 255, .05), transparent 220px), var(--p1); backdrop-filter: blur(22px) saturate(1.2); -webkit-backdrop-filter: blur(22px) saturate(1.2); box-shadow: 0 30px 60px -30px rgba(0, 0, 0, .9), inset 0 1px 0 rgba(210, 225, 255, .07); animation: rise .9s var(--ease) both; }
+.col:nth-child(2) { animation-delay: .06s; } .col:nth-child(3) { animation-delay: .12s; } .col:nth-child(4) { animation-delay: .18s; }
+.col::before { content: ""; position: absolute; left: 30%; right: 6%; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(220, 232, 255, .7) 70%, transparent); z-index: 3; }
+.col::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 4; background: radial-gradient(420px circle at var(--mx, -999px) var(--my, -999px), rgba(200, 218, 255, .05), transparent 60%); }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes fade { from { opacity: 0; transform: translateY(6px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+.chead { display: flex; align-items: center; gap: 8px; padding: 16px 16px 12px; }
+.chead h2 { font: 500 16px/1 var(--disp); letter-spacing: -.01em; }
+.chead .n { font: 400 11px var(--mono); color: var(--ink3); }
+.sp { flex: 1; }
+.cap { font: 500 10.5px var(--mono); color: var(--ink3); padding: 14px 16px 7px; letter-spacing: .08em; text-transform: uppercase; }
+.ib { width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--line2); border-radius: 8px; color: var(--ink2); transition: color .2s, border-color .2s, background .2s; }
+.ib:hover { color: var(--ink); border-color: var(--line3); background: var(--p3); }
+.ib svg { width: 14px; height: 14px; }
+kbd { font: 400 10px var(--mono); color: var(--ink3); border: 1px solid var(--line2); border-bottom-width: 2px; padding: 0 5px; border-radius: 4px; }
+.beamb::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: conic-gradient(from var(--a), transparent 0 68%, rgba(200, 218, 255, .2) 80%, var(--moon) 90%, #fff 92%, transparent 97%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: trace 4s linear infinite; }
+@keyframes trace { to { --a: 360deg; } }
+.shim { background: linear-gradient(90deg, var(--ink3) 0%, var(--ink3) 35%, var(--moon) 50%, var(--ink3) 65%, var(--ink3) 100%) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shim 2.8s linear infinite; }
+@keyframes shim { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+
+/* ---------- left ---------- */
+.brand { display: flex; align-items: center; gap: 11px; padding: 18px 16px 8px; }
+.mark { position: relative; width: 26px; height: 26px; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 36% 32%, #fff, #c7d1e4 70%, #8d99b2); box-shadow: 0 0 14px 2px var(--glow); flex: none; }
+.mark::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #070a12; transform: translateX(42%); }
+.brand b { display: block; font: 500 21px/1 var(--disp); letter-spacing: -.02em; }
+.brand small { display: block; color: var(--ink3); font: 400 11px var(--mono); margin-top: 3px; }
+.menu { position: relative; padding: 10px 8px 0; display: flex; flex-direction: column; gap: 1px; }
+.mi { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; color: var(--ink2); font-weight: 600; text-align: left; transition: color .2s; }
+.mi:hover, .mi.on { color: var(--ink); }
+.mi svg { width: 16px; height: 16px; flex: none; }
+.mi .n { margin-left: auto; font: 400 11px var(--mono); color: var(--ink3); }
+.mi .n.hot { color: var(--moon); text-shadow: 0 0 10px var(--glow); }
+.mpill { position: absolute; left: 8px; right: 8px; top: 0; height: 36px; border-radius: 9px; background: rgba(200, 218, 255, .07); border: 1px solid var(--line2); box-shadow: inset 0 1px 0 rgba(210, 225, 255, .08); transition: transform .5s var(--spring), height .4s var(--ease); }
+.srow { display: flex; align-items: center; gap: 10px; padding: 7px 16px; color: var(--ink2); }
+.srow > svg { width: 15px; height: 15px; flex: none; color: var(--ink3); }
+.tg { margin-left: auto; width: 30px; height: 18px; border-radius: 9px; background: var(--p4); border: 1px solid var(--line2); position: relative; flex: none; transition: background .25s, border-color .25s, box-shadow .25s; }
+.tg::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--ink3); transition: transform .4s var(--spring), background .2s; }
+.tg.on { background: var(--moon); border-color: var(--moon); box-shadow: 0 0 14px var(--glow); }
+.tg.on::after { transform: translateX(12px); background: #0a0e18; }
+.mseg { margin-left: auto; display: flex; border: 1px solid var(--line2); border-radius: 6px; padding: 1px; }
+.mseg button { font: 400 10px var(--mono); padding: 2px 6px; border-radius: 4px; color: var(--ink3); transition: background .2s, color .2s; }
+.mseg button.on { background: var(--moon); color: #0a0e18; }
+.agent { position: relative; margin: auto 10px 10px; padding: 14px; border: 1px solid var(--line2); border-radius: 14px; background: radial-gradient(120% 90% at 80% 0%, rgba(200, 218, 255, .1), rgba(255, 255, 255, .01) 60%), #060912; }
+.agent .top { display: flex; align-items: center; gap: 13px; }
+.mm { position: relative; width: 42px; height: 42px; flex: none; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 36% 32%, #fff, #dde5f4 40%, #9aa6bf); box-shadow: 0 0 18px 3px rgba(200, 218, 255, .45); }
+.mm::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; background: #060912; animation: phase 9s linear infinite; }
+@keyframes phase { from { transform: translateX(-104%); } to { transform: translateX(104%); } }
+.mmw { position: relative; flex: none; }
+.mmw::before { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 1px dashed rgba(200, 218, 255, .25); animation: spin 18s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.mmw.flare .mm { animation: flarem 1.4s var(--ease); }
+@keyframes flarem { 30% { box-shadow: 0 0 34px 12px #fff, 0 0 80px 20px rgba(200, 218, 255, .6); } }
+.agent .who { display: flex; align-items: center; gap: 8px; }
+.agent .who b { font: 500 16px/1 var(--disp); }
+.agent .st { font: 400 10px var(--mono); color: var(--ink2); padding: 1px 6px; border: 1px solid var(--line2); border-radius: 10px; }
+.agent .task { font-size: 12px; line-height: 1.4; margin-top: 4px; min-height: 34px; }
+.bar { height: 2px; background: var(--p4); border-radius: 2px; margin-top: 12px; position: relative; overflow: hidden; }
+.bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--moon); box-shadow: 0 0 10px var(--moon); border-radius: 2px; transition: width .25s linear; }
+.agent .meta { display: flex; justify-content: space-between; gap: 8px; margin-top: 9px; font: 400 10.5px var(--mono); color: var(--ink3); white-space: nowrap; }
+.agent .meta b { color: var(--ink2); font-weight: 400; }
+
+/* ---------- inbox ---------- */
+.seg { position: relative; margin: 0 12px 10px; display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line2); border-radius: 10px; padding: 2px; background: rgba(255, 255, 255, .015); }
+.seg button { position: relative; z-index: 1; padding: 5px 0; font-weight: 600; font-size: 12px; color: var(--ink3); transition: color .25s; }
+.seg button.on { color: #0a0e18; }
+.knob { position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / 4); border-radius: 8px; background: linear-gradient(180deg, #fff, var(--moon)); box-shadow: 0 0 18px var(--glow); transition: transform .5s var(--spring); }
+.list { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+.inv { position: relative; flex: none; width: 100%; text-align: left; padding: 12px 13px; border: 1px solid var(--line); border-radius: 13px; background: var(--p2); transition: border-color .2s, background .2s; }
+.inv:hover { border-color: var(--line2); background: #0e1320; }
+.inv.on { border-color: var(--line3); background: linear-gradient(180deg, #141b2c, #0c111c); box-shadow: 0 10px 30px -12px rgba(190, 210, 255, .2); }
+.inv.rise { animation: fade .55s var(--ease) both; }
+.inv.shift { animation: shift .6s var(--ease) both; }
+@keyframes shift { from { transform: translateY(-46px); } }
+.inv.arrive { animation: arrive 1s var(--ease) both; }
+@keyframes arrive { 0% { opacity: 0; transform: translateY(-10px) scale(.97); filter: blur(6px) brightness(2.4); box-shadow: 0 0 0 1px var(--moon), 0 0 40px var(--glow); } 100% { box-shadow: none; } }
+.inv.fin { opacity: .58; }
+.r1 { display: flex; align-items: center; gap: 6px; font: 400 11px var(--mono); color: var(--ink3); }
+.r1 .due.soon { color: var(--amber); }
+.newtag { font: 500 9.5px var(--mono); color: #0a0e18; background: var(--moon); padding: 0 5px; border-radius: 4px; box-shadow: 0 0 10px var(--glow); }
+.inv .mid { display: flex; align-items: flex-start; gap: 10px; margin-top: 6px; }
+.inv h4 { font: 500 14px/1.3 var(--disp); letter-spacing: -.01em; }
+.inv .po { font: 400 11.5px var(--ui); color: var(--ink3); margin-top: 1px; }
+.amt { margin-left: auto; text-align: right; flex: none; font: 500 17px/1.2 var(--disp); font-variant-numeric: tabular-nums; }
+.amt small { display: block; font: 400 10px var(--mono); color: var(--ink3); margin-top: 2px; }
+.r3 { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.mt { display: flex; align-items: center; gap: 4px; font: 400 10px var(--mono); color: var(--ink3); }
+.mt i { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 6px rgba(159, 227, 207, .6); margin-left: 4px; }
+.mt i.bad { background: var(--red); box-shadow: 0 0 6px rgba(255, 107, 125, .6); }
+.mt i.missing { background: transparent; border: 1px solid var(--amber); box-shadow: none; }
+.risk { margin-left: auto; display: flex; align-items: center; gap: 6px; font: 400 10.5px var(--mono); color: var(--ink3); }
+.risk i { width: 38px; height: 3px; border-radius: 3px; background: var(--p4); position: relative; overflow: hidden; }
+.risk i::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--w); background: var(--c); }
+.pill { font: 600 11px var(--ui); padding: 2px 8px; border-radius: 20px; border: 1px solid var(--line2); color: var(--ink2); display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.pill::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.pill.risk, .pill.duplicate { color: var(--red); border-color: rgba(255, 107, 125, .4); }
+.pill.risk::before { animation: blink 1.1s steps(2) infinite; }
+.pill.variance, .pill.missing, .pill.split { color: var(--amber); border-color: rgba(242, 196, 109, .35); }
+.pill.clean { color: #0a0e18; background: var(--moon); border-color: var(--moon); box-shadow: 0 0 14px var(--glow); }
+.pill.approved { color: var(--ok); border-color: rgba(159, 227, 207, .35); }
+.pill.held, .pill.rejected, .pill.disputed { color: var(--ink3); }
+@keyframes blink { 50% { opacity: .15; } }
+.empty { color: var(--ink3); font: 400 12px var(--mono); text-align: center; padding: 40px 10px; }
+
+/* ---------- reader ---------- */
+.rtop { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.crumb { font: 400 11.5px var(--mono); color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.crumb b { color: var(--moon); font-weight: 400; }
+#rscroll { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 22px 30px; position: relative; }
+.rv { animation: fade .6s var(--ease) both; }
+.rhead .r1 { gap: 8px; }
+.tag { font: 400 10.5px var(--mono); color: var(--ink2); border: 1px solid var(--line2); border-radius: 5px; padding: 1px 6px; }
+.rhead h1 { font: 400 34px/1.08 var(--disp); letter-spacing: -.03em; margin: 12px 0 6px; text-wrap: balance; background: linear-gradient(180deg, #fff 30%, #9fb0d6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.desc { font: 400 14px/1.5 var(--ui); color: var(--ink2); margin-bottom: 10px; }
+.rmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font: 400 12px var(--ui); color: var(--ink3); }
+.rmeta b { color: var(--ink); font-weight: 600; }
+.av { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; font: 500 8px var(--mono); color: #0a0e18; background: linear-gradient(135deg, #fff, var(--moon) 50%, #7c8bb0); vertical-align: -4px; margin-right: 4px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 18px; }
+.tile { position: relative; padding: 12px 13px; border: 1px solid var(--line); border-radius: 13px; background: linear-gradient(180deg, #0f1522, #090d16); overflow: hidden; }
+.tile .k { font: 500 10.5px var(--mono); color: var(--ink3); text-transform: uppercase; letter-spacing: .06em; }
+.tile b { display: block; font: 400 28px/1 var(--disp); letter-spacing: -.03em; margin-top: 9px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tile small { display: block; font: 400 11px var(--ui); color: var(--ink3); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile.hi b { color: #fff; text-shadow: 0 0 22px var(--glow); }
+.tile.neg b { color: var(--red); } .tile.amb b { color: var(--amber); } .tile.ok b { color: var(--ok); }
+.tile .tb { height: 3px; background: var(--p4); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+.tile .tb i { display: block; height: 100%; border-radius: 3px; transform-origin: left; animation: grow 1.1s var(--ease) .3s both; }
+@keyframes grow { from { transform: scaleX(0); } }
+.box { position: relative; margin-top: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 15px; background: rgba(9, 13, 22, .82); }
+.bh { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; min-width: 0; }
+.bh h3 { font: 500 14px/1 var(--disp); white-space: nowrap; }
+.bh .note { font: 400 11px var(--mono); color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bh .me { width: 16px; height: 16px; border-radius: 50%; overflow: hidden; position: relative; background: radial-gradient(circle at 36% 32%, #fff, #c7d1e4 70%); box-shadow: 0 0 10px var(--glow); flex: none; }
+.bh .me::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #090d16; transform: translateX(45%); }
+.read { font: 400 15px/1.65 var(--ui); color: var(--ink); min-height: 4.9em; }
+.typing::after { content: ""; display: inline-block; width: 2px; height: 15px; margin-left: 2px; vertical-align: -2px; background: var(--moon); box-shadow: 0 0 8px var(--moon); animation: blink .8s steps(2) infinite; }
+.typing.done::after { display: none; }
+.conf { display: flex; align-items: center; gap: 10px; margin-top: 12px; font: 400 11px var(--mono); color: var(--ink3); }
+.conf b { color: var(--ink); font-weight: 400; }
+.meter { flex: 1; height: 2px; background: var(--p4); border-radius: 2px; position: relative; }
+.meter i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--moon); box-shadow: 0 0 10px var(--moon); border-radius: 2px; transform-origin: left; animation: grow 1.2s var(--ease) .3s both; }
+.docs { display: grid; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr) 34px minmax(0, 1fr); align-items: center; margin-bottom: 14px; }
+.doc { position: relative; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 11px; background: #0c1120; animation: fade .5s var(--ease) both; min-width: 0; }
+.doc .dk { display: block; font: 500 10px var(--mono); color: var(--ink3); text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc b { display: block; font: 500 13px var(--disp); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc small { display: block; font: 400 11px var(--mono); color: var(--ink2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc .ck { position: absolute; top: 9px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px rgba(159, 227, 207, .7); }
+.doc.bad { border-color: rgba(255, 107, 125, .4); } .doc.bad .ck { background: var(--red); box-shadow: 0 0 8px rgba(255, 107, 125, .7); }
+.doc.missing { border-style: dashed; border-color: rgba(242, 196, 109, .45); } .doc.missing .ck { background: transparent; border: 1px solid var(--amber); box-shadow: none; }
+.doc.missing b { color: var(--amber); }
+.link { position: relative; height: 2px; margin: 0 4px; background: var(--line2); overflow: hidden; border-radius: 2px; }
+.link::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -40%; background: linear-gradient(90deg, transparent, var(--moon), transparent); animation: flow 1.8s linear infinite; }
+.link.ok { background: rgba(159, 227, 207, .35); }
+.link.bad { background: rgba(255, 107, 125, .35); } .link.bad::after { display: none; }
+.link.missing { background: repeating-linear-gradient(90deg, var(--amber) 0 3px, transparent 3px 7px); opacity: .6; } .link.missing::after { display: none; }
+@keyframes flow { to { left: 100%; } }
+table.lt { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.lt th { text-align: right; font: 500 10px var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--ink3); padding: 0 0 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.lt th:first-child, .lt td:first-child { text-align: left; padding-left: 0; }
+.lt td { text-align: right; padding: 9px 0 9px 10px; border-bottom: 1px solid var(--line); color: var(--ink2); font: 400 12px var(--mono); white-space: nowrap; }
+.lt td:first-child { font: 500 12.5px var(--ui); color: var(--ink); white-space: normal; min-width: 120px; }
+.lt tr { animation: fade .5s var(--ease) both; }
+.lt td.x { color: var(--red); background: linear-gradient(90deg, transparent, rgba(255, 107, 125, .08)); }
+.lt td.x s { color: var(--ink3); margin-right: 6px; }
+.lt td.m { color: var(--amber); }
+.lt .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 6px rgba(159, 227, 207, .6); }
+.lt .dot.bad { background: var(--red); box-shadow: 0 0 6px rgba(255, 107, 125, .6); }
+.lt .dot.missing { background: transparent; border: 1px solid var(--amber); box-shadow: none; }
+.lt tfoot td { border-bottom: 0; color: var(--ink); padding-top: 11px; }
+.chart svg { width: 100%; height: auto; overflow: visible; }
+.chart text { font: 400 10px var(--mono); fill: var(--ink3); }
+.chart .grid line { stroke: var(--line); }
+.chart .avg { stroke: var(--ink3); stroke-dasharray: 3 4; }
+.chart .avgt { fill: var(--ink2); }
+.chart .bar { fill: url(#barg); transform-box: fill-box; transform-origin: bottom; animation: barup .9s var(--ease) both; }
+.chart .bar.cur { fill: url(#curg); filter: drop-shadow(0 0 8px rgba(210, 225, 255, .7)); }
+.chart .bar.dup { fill: rgba(255, 107, 125, .55); }
+.chart .bar.hov { fill: rgba(220, 232, 255, .5); }
+@keyframes barup { from { transform: scaleY(0); } }
+.chart .tip text { fill: var(--ink); }
+.chart .tip rect { fill: #0e1424; stroke: var(--line3); }
+.ck2 { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); animation: fade .5s var(--ease) both; }
+.ck2:first-child { border-top: 0; padding-top: 0; }
+.ck2 .ic { width: 9px; height: 9px; border-radius: 50%; margin-top: 5px; background: var(--ok); box-shadow: 0 0 8px rgba(159, 227, 207, .6); }
+.ck2.block .ic { background: var(--red); box-shadow: 0 0 10px rgba(255, 107, 125, .8); animation: blink 1.1s steps(2) infinite; }
+.ck2.warn .ic { background: var(--amber); box-shadow: 0 0 8px rgba(242, 196, 109, .6); }
+.ck2.res .ic { background: transparent; border: 1px solid var(--ok); box-shadow: none; animation: none; }
+.ck2 b { display: block; font: 600 13px var(--ui); }
+.ck2.res b { color: var(--ink2); text-decoration: line-through; text-decoration-color: var(--ink4); }
+.ck2 p { color: var(--ink2); font-size: 12.5px; line-height: 1.5; margin-top: 2px; }
+.ck2 .st { font: 500 10px var(--mono); color: var(--ink3); border: 1px solid var(--line2); border-radius: 5px; padding: 1px 6px; height: fit-content; white-space: nowrap; }
+.ck2.block .st { color: var(--red); border-color: rgba(255, 107, 125, .4); }
+.ck2.warn .st { color: var(--amber); border-color: rgba(242, 196, 109, .35); }
+.ck2.res .st, .ck2.pass .st { color: var(--ok); border-color: rgba(159, 227, 207, .3); }
+.diff { display: flex; align-items: center; gap: 10px; margin-top: 8px; font: 400 11.5px var(--mono); }
+.diff span { padding: 4px 8px; border-radius: 7px; border: 1px solid var(--line2); background: #0c1120; color: var(--ink2); }
+.diff span.new { border-color: rgba(255, 107, 125, .45); color: var(--red); }
+.diff span small { color: var(--ink3); margin-right: 6px; }
+.diff em { color: var(--ink3); font-style: normal; }
+.tl { position: relative; padding-left: 18px; }
+.tl::before { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 1px; background: linear-gradient(var(--line3), transparent); }
+.te { position: relative; display: grid; grid-template-columns: 52px 1fr; gap: 8px; padding: 5px 0; font-size: 12.5px; color: var(--ink2); animation: fade .5s var(--ease) both; }
+.te::before { content: ""; position: absolute; left: -17px; top: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--bg); border: 1px solid var(--ink3); }
+.te time { font: 400 11px var(--mono); color: var(--ink3); padding-top: 1px; }
+.te.r::before { border-color: var(--moon); box-shadow: 0 0 8px var(--glow); }
+.te.r b { color: var(--moon); font-weight: 600; }
+.te.bad::before { border-color: var(--red); background: var(--red); }
+.te.you::before { border-color: #fff; background: #fff; }
+.te.you span { color: var(--ink); }
+#rscroll.calm .rv, #rscroll.calm .te, #rscroll.calm .ck2, #rscroll.calm .lt tr, #rscroll.calm .doc, #rscroll.calm .meter i, #rscroll.calm .tile .tb i, #rscroll.calm .chart .bar { animation: none; }
+#rscroll.calm .te.fresh { animation: fade .55s var(--ease) both; }
+
+#sweep { position: absolute; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; }
+#sweep::before { content: ""; position: absolute; left: -10%; right: -10%; height: 160px; top: -170px; background: linear-gradient(180deg, transparent, rgba(200, 218, 255, .08) 70%, rgba(225, 235, 255, .5) 98%, transparent); filter: blur(2px); }
+#sweep.on::before { animation: sweep 2.2s var(--ease) both; }
+@keyframes sweep { to { transform: translateY(calc(100vh + 170px)); } }
+#stamp { position: absolute; left: 50%; top: 40%; z-index: 7; pointer-events: none; opacity: 0; transform: translate(-50%, -50%); text-align: center; padding: 20px 40px; border-radius: 18px; border: 1px solid rgba(210, 225, 255, .4); background: rgba(4, 7, 14, .84); backdrop-filter: blur(8px); box-shadow: 0 0 70px rgba(170, 200, 255, .25), inset 0 1px 0 rgba(220, 232, 255, .3); }
+#stamp b { display: block; font: 300 38px/1 var(--disp); letter-spacing: -.03em; color: #fff; text-shadow: 0 0 26px var(--glow); }
+#stamp small { display: block; font: 400 11px var(--mono); color: var(--ink2); margin-top: 8px; }
+#stamp.on { animation: stamp 2.2s var(--ease) both; }
+@keyframes stamp { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.9); filter: blur(10px); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1); filter: none; } 80% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.04); filter: blur(6px); } }
+
+/* ---------- actions ---------- */
+.ascroll { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 12px; }
+.sugs { padding: 0 12px; display: flex; flex-direction: column; gap: 6px; }
+.sug { position: relative; overflow: hidden; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--p2); animation: fade .5s var(--ease) both; transition: border-color .2s, background .2s, opacity .3s; }
+.sug:hover { border-color: var(--line3); background: #0e1320; }
+.sug b { position: relative; z-index: 1; display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 12.5px; }
+.sug b::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--moon); box-shadow: 0 0 8px var(--glow); flex: none; }
+.sug small { position: relative; z-index: 1; display: block; color: var(--ink3); font-size: 11.5px; margin: 2px 0 0 13px; }
+.sug .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, rgba(200, 218, 255, .02), rgba(200, 218, 255, .13)); border-right: 1px solid rgba(220, 232, 255, .6); }
+.sug.run .fill { animation: fillx 1.6s var(--ease) forwards; }
+@keyframes fillx { to { width: 100%; } }
+.sug.done { opacity: .5; }
+.sug.done b::after { content: "done"; margin-left: auto; font: 400 10.5px var(--mono); color: var(--ink3); }
+.btns { padding: 0 12px; display: flex; flex-direction: column; gap: 4px; }
+.ab { position: relative; overflow: hidden; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; color: var(--ink2); font-weight: 600; text-align: left; transition: color .2s, background .2s, border-color .2s, transform .12s; }
+.ab:hover { color: var(--ink); background: var(--p3); border-color: var(--line); }
+.ab:active { transform: scale(.98); }
+.ab .ic { width: 26px; height: 26px; display: grid; place-items: center; border: 1px solid var(--line2); border-radius: 8px; flex: none; }
+.ab .ic svg { width: 14px; height: 14px; }
+.ab kbd { margin-left: auto; }
+.ab.primary { background: linear-gradient(180deg, #fff, var(--moon)); color: #0a0e18; border-color: var(--moon); box-shadow: 0 8px 30px -6px var(--glow); }
+.ab.primary .ic { border-color: rgba(10, 14, 24, .18); }
+.ab.primary kbd { color: #4c5a7a; border-color: rgba(10, 14, 24, .2); }
+.ab.primary::before { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -50%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .9), transparent); transform: skewX(-15deg); animation: sheen 3.6s var(--ease) infinite 1s; mix-blend-mode: overlay; }
+@keyframes sheen { 0%, 60% { left: -50%; } 100% { left: 130%; } }
+.ab.state { color: var(--ink3); background: transparent; }
+.ab.state .ic { border-style: dashed; }
+.ab.shake { animation: shake .4s; }
+@keyframes shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+#journal { padding: 0 12px; display: flex; flex-direction: column; gap: 6px; }
+.job { padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--p2); animation: fade .45s var(--ease) both; }
+.job b { display: block; font-size: 12px; font-weight: 600; line-height: 1.35; }
+.job .jm { display: flex; justify-content: space-between; gap: 8px; font: 400 10.5px var(--mono); color: var(--ink3); margin-top: 3px; }
+.job.cur { border-color: var(--line3); }
+.job .bar { margin-top: 8px; }
+.job.done { opacity: .55; }
+
+#scrim { position: fixed; inset: 0; z-index: 50; background: rgba(2, 4, 10, .6); backdrop-filter: blur(6px); display: grid; place-items: start center; padding-top: 14vh; opacity: 0; pointer-events: none; transition: opacity .25s; }
+#scrim.on { opacity: 1; pointer-events: auto; }
+.pal { width: 540px; border: 1px solid var(--line2); border-radius: 16px; background: rgba(10, 14, 24, .95); box-shadow: 0 40px 100px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(210, 225, 255, .08); transform: translateY(-10px) scale(.98); transition: transform .4s var(--spring); overflow: hidden; }
+#scrim.on .pal { transform: none; }
+.pal input { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 16px 18px; color: var(--ink); font: 400 15px var(--ui); outline: none; }
+.pal input::placeholder { color: var(--ink3); }
+#pList { max-height: 330px; overflow: auto; padding: 6px; }
+.po2 { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 9px; color: var(--ink2); cursor: pointer; }
+.po2 svg { width: 15px; height: 15px; flex: none; }
+.po2.sel { background: rgba(200, 218, 255, .09); color: var(--ink); }
+.po2 small { margin-left: auto; font: 400 11px var(--mono); color: var(--ink3); }
+#toast { position: fixed; left: 50%; bottom: 22px; z-index: 55; transform: translate(-50%, 16px); opacity: 0; pointer-events: none; padding: 9px 14px 9px 10px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--line2); border-radius: 12px; background: rgba(12, 16, 28, .95); backdrop-filter: blur(10px); font-size: 12.5px; box-shadow: 0 20px 50px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(210, 225, 255, .08); transition: opacity .35s var(--ease), transform .45s var(--spring); }
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+#toast i { width: 13px; height: 13px; border-radius: 50%; background: radial-gradient(circle at 36% 32%, #fff, #c7d1e4); box-shadow: 0 0 8px var(--glow); }
+.burst { position: fixed; z-index: 58; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, transparent 30%, rgba(225, 235, 255, .9) 36%, rgba(170, 200, 255, .25) 50%, transparent 70%); animation: burst 1s var(--ease) forwards; }
+@keyframes burst { from { transform: scale(0); opacity: 1; } to { transform: scale(36); opacity: 0; } }
+
+html.still *, html.still *::before, html.still *::after { animation-duration: 0s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; }
+
+@media (max-width: 1360px) {
+  .app { grid-template-columns: 206px 314px minmax(0, 1fr) 248px; }
+  .tiles { grid-template-columns: repeat(2, 1fr); }
+  .rhead h1 { font-size: 29px; }
+  .srow { gap: 8px; padding: 7px 14px; }
+  .srow > svg { display: none; }
+  .docs { grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr) 18px minmax(0, 1fr); }
+  .lt .hide { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="sky">
+  <div class="drift"><span class="stars" id="st1"></span><span class="stars s2" id="st2"></span><span class="stars s3" id="st3"></span></div>
+  <div class="shaft"></div>
+  <div class="moonwrap" id="moon"><div class="halo"></div><div class="moon"></div></div>
+  <div class="shoot"></div>
+  <div class="mist"></div>
+</div>
+<div class="app">
+  <nav class="col">
+    <div class="brand"><span class="mark"></span><div><b>Lune</b><small>invoice audit desk</small></div></div>
+    <div class="menu" id="menu"><span class="mpill" id="mpill"></span></div>
+    <div class="cap">Settings</div>
+    <div class="srow" id="sMatch"></div>
+    <div class="srow" id="sBank"></div>
+    <div class="srow" id="sMotion"></div>
+    <div class="srow" id="sRun"></div>
+    <div class="agent beamb">
+      <div class="top">
+        <div class="mmw" id="mini"><div class="mm"></div></div>
+        <div style="min-width:0">
+          <div class="who"><b>Vesper</b><span class="st" id="aState">auditing</span></div>
+          <div class="task shim" id="aTask">Starting up</div>
+        </div>
+      </div>
+      <div class="bar"><i id="aBar"></i></div>
+      <div class="meta"><span><b>37</b> open</span><span><b>$1.2M</b> this week</span></div>
+    </div>
+  </nav>
+
+  <section class="col">
+    <div class="chead"><h2>Invoices</h2><span class="n" id="listCount"></span><span class="sp"></span><button class="ib" id="palBtn" title="Command palette (Ctrl K)"></button></div>
+    <div class="seg" id="seg"><span class="knob" id="knob"></span><button class="on" data-f="flagged">Flagged</button><button data-f="ready">Ready</button><button data-f="done">Done</button><button data-f="all">All</button></div>
+    <div class="list" id="list"></div>
+  </section>
+
+  <main class="col">
+    <div class="rtop"><span class="crumb" id="crumb"></span><span class="sp"></span><button class="ib" id="prevBtn" title="Previous (K)"></button><button class="ib" id="nextBtn" title="Next (J)"></button></div>
+    <div id="rscroll"></div>
+    <div id="sweep"></div>
+    <div id="stamp"><b>Approved</b><small></small></div>
+  </main>
+
+  <aside class="col">
+    <div class="chead"><h2>Actions</h2></div>
+    <div class="ascroll">
+      <div class="cap" style="padding-top:2px">Vesper suggests</div>
+      <div class="sugs" id="sugs"></div>
+      <div class="cap">Do it yourself</div>
+      <div class="btns" id="btns"></div>
+      <div class="cap">Vesper's log</div>
+      <div id="journal"></div>
+    </div>
+  </aside>
+</div>
+
+<div id="scrim"><div class="pal"><input id="pIn" placeholder="Jump to an invoice or run an action..." autocomplete="off"><div id="pList"></div></div></div>
+<div id="toast"><i></i><span id="toastT"></span></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const ICONS = {
+  doc: 'M6 3h9l4 4v14H6z M14 3v5h5 M9 13h7 M9 17h5',
+  vendor: 'M3 9l2-5h14l2 5 M4 9v11h16V9 M3 9h18 M9 20v-6h6v6',
+  po: 'M5 4h14v16H5z M9 8h6 M9 12h6 M9 16h3',
+  run: 'M3 7h18v10H3z M12 10a2 2 0 1 0 0 4a2 2 0 0 0 0-4 M6 10v4 M18 10v4',
+  log: 'M4 6h16 M4 12h16 M4 18h10',
+  check: 'M5 12l5 5L20 7',
+  pause: 'M8 5v14 M16 5v14',
+  flag: 'M5 21V4 M5 4h11l-2 4 2 4H5',
+  receipt: 'M6 3v18l2-1.5L10 21l2-1.5L14 21l2-1.5L18 21V3z M9 8h6 M9 12h6',
+  phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2',
+  x: 'M6 6l12 12 M18 6L6 18',
+  refresh: 'M20 12a8 8 0 1 1-2.4-5.7 M20 4v5h-5',
+  cmd: 'M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z',
+  up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6',
+  link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1 M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
+  shield: 'M12 3l8 3v6c0 4.5-3.3 8-8 9c-4.7-1-8-4.5-8-9V6z',
+  wave: 'M3 12h4l3-8 4 16 3-8h4',
+  cal: 'M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5',
+};
+const ico = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[n]}"/></svg>`;
+const SL = { risk: 'Fraud risk', duplicate: 'Duplicate', variance: 'Price variance', missing: 'No receipt', split: 'Split invoice', clean: 'Ready to pay', approved: 'Approved', held: 'On hold', rejected: 'Rejected', disputed: 'Disputed' };
+const FINAL = ['approved', 'held', 'rejected', 'disputed'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/* ---------- made-up data ---------- */
+/* lines: [item, po qty, po unit price, received qty (null = no receipt), invoiced qty, invoiced unit price] */
+const INVS = [
+  { id: 'i88213', key: 'INV-88213', vendor: 'Halden Freight', cat: 'freight', po: 'PO-4412', gr: 'GR-7710', terms: 'net 30', due: 'Dec 11', dueIn: 5, owner: 'Dana', av: 'DA', risk: 92, conf: 93,
+    desc: 'Freight for November: 14 truckloads from Reno to Denver.',
+    read: 'The amounts are fine. All 14 loads were received and billed at the agreed rate. The problem is where the money would go. Two days ago an email from billing@halden-freight.co asked us to pay a new bank account. Halden\'s real domain is haldenfreight.com, and the lookalike was registered 9 days ago. This matches a common payment fraud pattern. Vesper has held the payment until someone checks the change by phone.',
+    lines: [['Truckload, Reno to Denver', 14, 3380, 14, 14, 3380], ['Fuel surcharge', 14, 114.29, 14, 14, 114.29]],
+    history: [41200, 39880, 44120, 46300, 43900, 47010, 45200, 48100, 46880, 47720, 49010, 0],
+    flags: [
+      { sev: 'block', st: 'risk', fix: 'verify', t: 'Bank details changed 2 days ago', x: 'The change came by email, not through the vendor portal. Nobody at Halden has confirmed it.', diff: ['•••• 4410', '•••• 9927'] },
+      { sev: 'warn', st: 'risk', fix: 'verify', t: 'Sender domain is a lookalike', x: '"halden-freight.co" was registered 9 days ago. Halden normally writes from haldenfreight.com.' },
+      { sev: 'pass', t: 'Three-way match passes', x: 'PO, receipt and invoice agree on all 14 loads.' },
+    ],
+    verifyFails: true,
+    timeline: [['Nov 30', 'Halden sent INV-88213 through the portal', ''], ['Dec 4', 'An email asked to change the bank account', 'bad'], ['Dec 4', '<b>Vesper</b> matched the invoice to PO-4412 and GR-7710', 'r'], ['today', '<b>Vesper</b> held the payment and flagged the bank change', 'r']],
+    recs: [['Check the change by phone', 'Vesper calls the number in the vendor master, not the one in the email', 'verify'], ['Hold the invoice', 'Keeps it out of Friday\'s pay run', 'hold']],
+    reInsight: 'Two other vendors got emails from the same lookalike sender this week. Vesper has flagged both.' },
+  { id: 'i77188', key: 'INV-77188', vendor: 'Brightline Office Co.', cat: 'supplies', po: 'PO-3907', gr: 'GR-6604', terms: 'net 15', due: 'Dec 9', dueIn: 3, owner: 'Sam', av: 'SA', risk: 71, conf: 96,
+    desc: 'Office supplies for the Denver and Austin offices.',
+    read: 'This is the same bill as INV-77104, which we paid on Nov 12. Same PO, same six lines, same total of $3,412.60. Only the invoice number and date are different. Brightline changed billing systems in November, so this is likely an honest resend, not fraud. Either way, paying it would pay twice.',
+    lines: [['Printer paper, 40 boxes', 40, 38.5, 40, 40, 38.5], ['Toner, black', 12, 96, 12, 12, 96], ['Desk chairs', 2, 412.3, 2, 2, 412.3], ['Notebooks, 200', 200, 1.75, 200, 200, 1.75]],
+    history: [2120, 1980, 2890, 2210, 1840, 2650, 2400, 1910, 2780, 2300, 3412.6, 0],
+    flags: [
+      { sev: 'block', st: 'duplicate', fix: 'reject', t: 'Same as INV-77104, paid Nov 12', x: 'Same amount, same PO and the same six lines. Only the number and date differ.' },
+      { sev: 'pass', t: 'Bank details unchanged', x: 'Same account as the last 14 payments.' },
+    ],
+    timeline: [['Nov 12', 'We paid INV-77104 for $3,412.60', ''], ['Dec 3', 'Brightline sent INV-77188', ''], ['today', '<b>Vesper</b> matched it to INV-77104 and flagged a duplicate', 'r']],
+    recs: [['Reject the duplicate', 'INV-77104 already paid for these lines', 'reject'], ['Tell Brightline', 'Vesper drafts a short note so they close it on their side', 'generic']],
+    reInsight: 'Brightline sent 3 duplicates to other customers on our shared vendor network this month. Their new system seems to resend on its own.' },
+  { id: 'i30419', key: 'INV-30419', vendor: 'Marlow Steelworks', cat: 'materials', po: 'PO-4288', gr: 'GR-7652', terms: 'net 45', due: 'Dec 20', dueIn: 14, owner: 'Dana', av: 'DA', risk: 48, conf: 91,
+    desc: 'Steel for the Q1 build: plate, flat bar and angle.',
+    read: 'Two of three lines are billed above the PO. Steel plate is $98.40 a unit instead of $92.00, and angle is $44.10 instead of $41.00. That adds $3,490.00. Our contract fixes these prices until March 31, and Marlow sent no change notice. Vesper suggests asking for a credit note and paying the rest once it arrives.',
+    lines: [['Steel plate, 6 mm', 400, 92, 400, 400, 98.4], ['Flat bar, 50 mm', 1200, 14.2, 1200, 1200, 14.2], ['Angle, 40 mm', 300, 41, 300, 300, 44.1]],
+    history: [52100, 0, 61200, 48800, 0, 57400, 63100, 0, 55900, 60200, 0, 0],
+    flags: [
+      { sev: 'block', st: 'variance', fix: 'credit', t: '2 lines priced above the PO', x: 'Steel plate +$6.40 a unit and angle +$3.10 a unit. That is $3,490.00 over.' },
+      { sev: 'warn', st: 'variance', fix: 'credit', t: 'Price rise not in the contract', x: 'The contract fixes prices until Mar 31. Marlow sent no change notice.' },
+      { sev: 'pass', t: 'All goods received', x: 'GR-7652 confirms the full quantities on Dec 1.' },
+    ],
+    timeline: [['Dec 1', 'The warehouse posted GR-7652', ''], ['Dec 2', 'Marlow sent INV-30419', ''], ['today', '<b>Vesper</b> found 2 lines above the PO price', 'r']],
+    recs: [['Ask for a credit note', 'Asks Marlow for $3,490.00 back', 'credit'], ['Short-pay and dispute', 'Pays the PO price and disputes the rest', 'dispute']],
+    reInsight: 'Marlow\'s other customers on the network saw the same rise from Nov 15, so it is likely a list-price change they forgot to tell us about.' },
+  { id: 'i2207', key: 'INV-2207', vendor: 'Pinecrest Catering', cat: 'events', po: 'PO-4350', gr: null, terms: 'net 30', due: 'Dec 30', dueIn: 24, owner: 'Jo', av: 'JO', risk: 34, conf: 88,
+    desc: 'Catering for the Nov 30 customer day: 180 guests and room setup.',
+    read: 'Prices and quantities match the PO, but nobody has confirmed the event took place, so there is no goods receipt. Without it the invoice can\'t pass a three-way match. This is usually just paperwork. Jo in Facilities ran the event and can post the receipt in a minute.',
+    lines: [['Catering, per guest', 180, 38, null, 180, 38], ['Room setup', 1, 1200, null, 1, 1200]],
+    history: [0, 4200, 0, 0, 6100, 0, 0, 3900, 0, 0, 0, 0],
+    flags: [
+      { sev: 'block', st: 'missing', fix: 'receipt', t: 'No goods receipt yet', x: 'Nobody has confirmed the Nov 30 event. The invoice can\'t pass a three-way match without it.' },
+      { sev: 'pass', t: 'Prices match the PO', x: 'Both lines are billed at the agreed price.' },
+      { sev: 'pass', t: 'Bank details unchanged', x: 'Same account as the last 3 payments.' },
+    ],
+    timeline: [['Nov 30', 'The customer day took place', ''], ['Dec 2', 'Pinecrest sent INV-2207', ''], ['today', '<b>Vesper</b> found no goods receipt', 'r']],
+    recs: [['Ask Facilities for the receipt', 'Vesper pings Jo to confirm the event', 'receipt'], ['Hold until it arrives', 'Keeps it out of Friday\'s pay run', 'hold']],
+    reInsight: 'Jo\'s calendar shows the event and a sign-off from the venue, so Vesper expects the receipt to post without changes.' },
+  { id: 'i10392', key: 'INV-10392', vendor: 'Orbis Cloud Hosting', cat: 'software', po: 'PO-4021', gr: 'GR-7698', terms: '2/10 net 30', due: 'Dec 8', dueIn: 2, owner: 'Sam', av: 'SA', risk: 6, conf: 97, discount: 249.6, pay: 'Dec 8',
+    desc: 'Cloud hosting for November: compute, storage and support.',
+    read: 'Everything matches. PO, usage report and invoice agree, the bank account is the same as the last 23 payments, and the amount is within 3% of the 12-month average. Orbis gives 2% off if we pay within 10 days, which is $249.60 if we pay by Dec 8.',
+    lines: [['Compute, reserved', 1, 8900, 1, 1, 8900], ['Storage, 40 TB', 40, 62, 40, 40, 62], ['Support plan', 1, 1100, 1, 1, 1100]],
+    history: [11800, 11920, 12010, 11850, 12240, 12100, 12380, 12200, 12450, 12300, 12510, 0],
+    flags: [
+      { sev: 'pass', t: 'Three-way match passes', x: 'PO, usage report and invoice agree.' },
+      { sev: 'pass', t: 'Bank details unchanged', x: 'Same account as the last 23 payments.' },
+      { sev: 'pass', t: 'Normal amount', x: 'Within 3% of the 12-month average.' },
+    ],
+    timeline: [['Dec 1', 'Orbis sent INV-10392', ''], ['Dec 1', '<b>Vesper</b> matched it in 4 seconds', 'r'], ['today', '<b>Vesper</b> marked it ready to pay', 'r']],
+    recs: [['Approve and pay by Dec 8', 'Takes the 2% early pay discount: $249.60', 'approve']],
+    reInsight: 'Storage grew 4% a month all year, so Vesper expects the next invoice near $12,700.' },
+  { id: 'i4471', key: 'INV-4471', vendor: 'Tallis Legal LLP', cat: 'legal', po: 'PO-4105', gr: 'GR-7590', terms: 'net 30', due: 'Dec 4', dueIn: -2, owner: 'Dana', av: 'DA', risk: 12, conf: 95, status: 'approved', pay: 'Dec 4',
+    desc: 'Legal work in October: contract review and two filings.',
+    read: 'Approved on Dec 3 and paid in the Dec 4 pay run. The hours matched the engagement letter.',
+    lines: [['Contract review, hours', 40, 450, 40, 40, 450], ['Filing fees', 2, 2000, 2, 2, 2000]],
+    history: [18000, 0, 22500, 0, 19800, 0, 21000, 0, 0, 24300, 0, 0],
+    flags: [{ sev: 'pass', t: 'Hours match the engagement letter', x: '40 hours at the agreed rate.' }],
+    timeline: [['Nov 28', 'Tallis sent INV-4471', ''], ['Dec 3', 'Dana approved it', 'you'], ['Dec 4', 'Paid in the pay run', 'r']], recs: [] },
+];
+const PENDING = {
+  i5502: { id: 'i5502', key: 'INV-5502', vendor: 'Ostrava Components', cat: 'parts', po: 'PO-4371', gr: 'GR-7721', terms: 'net 30', due: 'Jan 4', dueIn: 29, owner: 'Sam', av: 'SA', risk: 58, conf: 86,
+    desc: 'Sensor modules, the second of two invoices sent today.',
+    read: 'INV-5501 and INV-5502 came in 4 minutes apart, each for $9,950.00, on the same PO. Our approval limit without the controller is $10,000. Together they are $19,900.00, so the controller should approve them. This may not be on purpose, but the pattern is a classic way around a limit.',
+    lines: [['Sensor module S4', 199, 50, 199, 199, 50]],
+    history: [0, 8200, 0, 0, 9100, 0, 7600, 0, 0, 8800, 0, 0],
+    flags: [
+      { sev: 'block', st: 'split', fix: 'route', t: 'Looks split to stay under the limit', x: 'Two invoices of $9,950.00, 4 minutes apart, same PO. Together they need the controller.' },
+      { sev: 'pass', t: 'Three-way match passes', x: 'PO, receipt and invoice agree.' },
+    ],
+    timeline: [['today', 'Ostrava sent INV-5501 and INV-5502', ''], ['now', '<b>Vesper</b> linked the two and flagged a split', 'r']],
+    recs: [['Send both to the controller', 'Routes $19,900.00 to Ana for approval', 'route'], ['Hold both', 'Keeps them out of Friday\'s pay run', 'hold']],
+    reInsight: 'Ostrava split one other order this year, in May, and the controller approved it.' },
+  i6618: { id: 'i6618', key: 'INV-6618', vendor: 'Quarry Lane Print', cat: 'marketing', po: 'PO-4390', gr: 'GR-7725', terms: 'net 30', due: 'Jan 5', dueIn: 30, owner: 'Jo', av: 'JO', risk: 4, conf: 97, pay: 'Dec 12',
+    desc: 'Printed brochures and banners for the January trade show.',
+    read: 'A clean invoice. The PO, the receipt and the invoice agree on all three lines. The bank account and amount look normal. It can go in the next pay run.',
+    lines: [['Brochures, 2,000', 2000, 0.62, 2000, 2000, 0.62], ['Banners', 4, 185, 4, 4, 185], ['Delivery', 1, 335.4, 1, 1, 335.4]],
+    history: [0, 1800, 0, 2400, 0, 0, 1950, 0, 2600, 0, 0, 0],
+    flags: [{ sev: 'pass', t: 'Three-way match passes', x: 'All three lines agree.' }, { sev: 'pass', t: 'Bank details unchanged', x: 'Same account as the last 6 payments.' }],
+    timeline: [['today', 'Quarry Lane sent INV-6618', ''], ['now', '<b>Vesper</b> matched it and marked it ready', 'r']],
+    recs: [['Approve for the next pay run', 'Pays $2,315.40 on Dec 12', 'approve']], reInsight: 'Quarry Lane is $140 cheaper per job than the last print vendor.' },
+};
+const QUEUE = [
+  { label: 'Matching INV-5502 Ostrava Components', dur: 9000, target: 'i5502' },
+  { label: 'Checking bank details on 12 vendors', dur: 5000 },
+  { label: 'Matching INV-6618 Quarry Lane Print', dur: 8000, target: 'i6618' },
+];
+const IDLE = ['Re-checking vendor bank details', 'Looking for duplicate invoices', 'Matching receipts posted today', "Building Friday's pay run"];
+const BTN = [['approve', 'Approve payment', 'A', 'check', 'Approved'], ['hold', 'Hold', 'H', 'pause', 'On hold'], ['verify', 'Verify bank by phone', 'V', 'phone', 'Checked'], ['credit', 'Request credit note', 'C', 'receipt', 'Credited'], ['dispute', 'Dispute the extra', 'D', 'flag', 'Disputed'], ['reject', 'Reject invoice', 'X', 'x', 'Rejected'], ['reaudit', 'Re-audit', 'R', 'refresh']];
+const MENU = [['inv', 'Invoices', 'doc', ''], ['vendors', 'Vendors', 'vendor', '214'], ['pos', 'Purchase orders', 'po', '88'], ['runs', 'Pay runs', 'run', '6'], ['log', "Vesper's log", 'log', '']];
+
+let invs = [], current = null, filter = 'flagged', typer = null, sweeping = false;
+let tasks = QUEUE.map((t) => ({ ...t, t: 0 })), done = [], idleI = 0, jKey = '';
+
+/* ---------- helpers ---------- */
+const byId = (id) => invs.find((d) => d.id === id);
+const still = () => document.documentElement.classList.contains('still');
+const money = (n, c) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: c ? 2 : 0, maximumFractionDigits: c ? 2 : 0 });
+const lineOk = (l) => l[3] != null && l[4] <= l[3] && l[4] <= l[1] && Math.abs(l[5] - l[2]) < 0.005;
+const amount = (d) => Math.round(d.lines.reduce((s, l) => s + l[4] * l[5], 0) * 100) / 100;
+const variance = (d) => Math.round(d.lines.reduce((s, l) => s + l[4] * (l[5] - l[2]), 0) * 100) / 100;
+const openBlocks = (d) => d.flags.filter((f) => f.sev === 'block' && !f.res);
+const isFinal = (d) => FINAL.includes(d.status);
+function clockTxt() { const t = new Date(); return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; }
+function docState(d) { const gr = d.lines.every((l) => l[3] != null) ? 'ok' : 'missing'; return ['ok', gr, gr === 'missing' ? 'missing' : d.lines.every(lineOk) ? 'ok' : 'bad']; }
+function restatus(d) { if (isFinal(d)) return; const b = openBlocks(d)[0]; d.status = b ? b.st : 'clean'; }
+function prep(d, unread) { d.history[11] = amount(d); if (d.id === 'i77188') d.history[10] = amount(d); Object.assign(d, { unread: !!unread, applied: {}, fresh: -1 }); restatus(d); return d; }
+function addTL(d, html, cls) { d.timeline.push(['now', html, cls]); d.fresh = d.timeline.length - 1; }
+const riskC = (r) => r >= 70 ? 'var(--red)' : r >= 40 ? 'var(--amber)' : 'var(--ok)';
+const dueTxt = (d) => d.dueIn < 0 ? `paid ${d.pay || d.due}` : d.dueIn === 0 ? 'due today' : `due in ${d.dueIn}d`;
+
+/* ---------- inbox ---------- */
+function visible() { return invs.filter((d) => filter === 'all' ? true : filter === 'done' ? isFinal(d) : filter === 'ready' ? d.status === 'clean' : !isFinal(d) && d.status !== 'clean'); }
+function cardHTML(d, cls, delay) {
+  const ds = docState(d);
+  return `<button class="inv${isFinal(d) ? ' fin' : ''}${d.id === current ? ' on beamb' : ''} ${cls}" data-id="${d.id}" style="animation-delay:${delay}ms" onclick="select('${d.id}')">
+    <div class="r1"><span>${d.key}</span>${d.unread ? '<span class="newtag">new</span>' : ''}<span>·</span><span>${d.cat}</span><span class="sp"></span><span class="due${d.dueIn >= 0 && d.dueIn <= 3 && !isFinal(d) ? ' soon' : ''}">${dueTxt(d)}</span></div>
+    <div class="mid"><div style="min-width:0"><h4>${d.vendor}</h4><div class="po">${d.po} · ${d.terms}</div></div><div class="amt">${money(amount(d))}<small>${d.lines.length} line${d.lines.length > 1 ? 's' : ''}</small></div></div>
+    <div class="r3"><span class="pill ${d.status}">${SL[d.status]}</span><span class="mt"><i class="${ds[0]}"></i>PO<i class="${ds[1]}"></i>GR<i class="${ds[2]}"></i>INV</span><span class="risk"><i style="--w:${d.risk}%;--c:${riskC(d.risk)}"></i>${d.risk}</span></div></button>`;
+}
+function renderList(mode) {
+  const L = visible();
+  $('#list').innerHTML = L.map((d, i) => cardHTML(d, mode === 'enter' ? 'rise' : mode ? (d.id === mode ? 'arrive' : 'shift') : '', mode === 'enter' ? i * 55 : 0)).join('') || '<p class="empty">Nothing here. Vesper is still auditing.</p>';
+  $('#listCount').textContent = L.length;
+}
+function updateCounts() {
+  $('#nInv').textContent = invs.filter((d) => !isFinal(d)).length; $('#nInv').classList.toggle('hot', invs.some((d) => d.unread));
+  $('#nLog').textContent = tasks.length; $('#listCount').textContent = visible().length;
+}
+function setFilter(f) {
+  filter = f; const bs = $$('#seg button'), i = bs.findIndex((b) => b.dataset.f === f);
+  bs.forEach((b, j) => b.classList.toggle('on', j === i)); $('#knob').style.transform = `translateX(${i * 100}%)`; renderList('enter');
+}
+function select(id, keepScroll) {
+  const d = byId(id); if (!d) return; current = id; d.unread = false;
+  $$('.inv').forEach((el) => { const on = el.dataset.id === id; el.classList.toggle('on', on); el.classList.toggle('beamb', on); if (on) el.querySelector('.newtag')?.remove(); });
+  $(`.inv[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  updateCounts(); renderActions(d); renderReport(d, keepScroll);
+}
+function step(dir) { const L = visible(); if (!L.length) return; const i = L.findIndex((d) => d.id === current); select(L[i < 0 ? 0 : (i + dir + L.length) % L.length].id); }
+
+/* ---------- reader ---------- */
+function chartHTML(d, W) {
+  W = Math.max(300, Math.round(W)); const H = 170, L = 50, R = 10, T = 16, B = 22, h = d.history;
+  const nz = h.slice(0, 11).filter((v) => v > 0), avg = nz.length ? nz.reduce((a, b) => a + b, 0) / nz.length : 0;
+  const mx = Math.max(...h) * 1.18 || 1, bw = (W - L - R) / 12, y = (v) => T + (H - T - B) * (1 - v / mx);
+  const ticks = [0, mx / 2, mx].map((v) => Math.round(v / 100) * 100);
+  const fmtK = (v) => v >= 1000 ? '$' + (v / 1000).toFixed(v >= 10000 ? 0 : 1) + 'k' : '$' + v;
+  const dupI = d.flags.some((f) => f.st === 'duplicate' && !f.res) ? 10 : -1;
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-l="${L}" data-bw="${bw}" data-w="${W}" role="img" aria-label="Billing history by month">
+    <defs><linearGradient id="barg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fb0d6" stop-opacity=".45"/><stop offset="1" stop-color="#9fb0d6" stop-opacity=".1"/></linearGradient>
+    <linearGradient id="curg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#c7d4f2" stop-opacity=".55"/></linearGradient></defs>
+    <g class="grid">${ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text x="${L - 8}" y="${(y(v) + 3).toFixed(1)}" text-anchor="end">${fmtK(v)}</text>`).join('')}</g>
+    ${h.map((v, i) => { const bh = Math.max(v ? 2 : 0, H - B - y(v)); return `<rect class="bar${i === 11 ? ' cur' : i === dupI ? ' dup' : ''}" data-i="${i}" x="${(L + i * bw + bw * .2).toFixed(1)}" y="${(H - B - bh).toFixed(1)}" width="${(bw * .6).toFixed(1)}" height="${bh.toFixed(1)}" rx="3" style="animation-delay:${200 + i * 45}ms"/>`; }).join('')}
+    ${avg ? `<line class="avg" x1="${L}" x2="${W - R}" y1="${y(avg).toFixed(1)}" y2="${y(avg).toFixed(1)}"/><text class="avgt" x="${W - R}" y="${(y(avg) - 5).toFixed(1)}" text-anchor="end">avg ${fmtK(Math.round(avg))}</text>` : ''}
+    ${MONTHS.map((m, i) => `<text x="${(L + i * bw + bw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${m}</text>`).join('')}
+    <g class="tip" opacity="0"><rect height="20" rx="6"/><text y="0" text-anchor="middle"></text></g></svg>`;
+}
+function wireChart(d) {
+  const svg = $('#chart svg'); if (!svg) return;
+  const L = +svg.dataset.l, bw = +svg.dataset.bw, W = +svg.dataset.w, tip = $('.tip', svg), rc = $('rect', tip), tx = $('text', tip);
+  svg.onpointermove = (e) => {
+    const r = svg.getBoundingClientRect(), xx = (e.clientX - r.left) * W / r.width, i = Math.floor((xx - L) / bw);
+    $$('.bar', svg).forEach((b) => b.classList.toggle('hov', +b.dataset.i === i && i !== 11));
+    if (i < 0 || i > 11) { tip.setAttribute('opacity', 0); return; }
+    const v = d.history[i], b = $(`.bar[data-i="${i}"]`, svg), by = +b.getAttribute('y');
+    tx.textContent = `${MONTHS[i]}: ${v ? money(v, 1) : 'no invoice'}${i === 11 ? ' (this one)' : ''}`;
+    const tw = tx.getComputedTextLength() + 16, cx = Math.min(W - tw / 2, Math.max(L + tw / 2, L + i * bw + bw / 2)), ty = Math.max(12, by - 16);
+    tx.setAttribute('x', cx); tx.setAttribute('y', ty + 3.5); rc.setAttribute('x', cx - tw / 2); rc.setAttribute('y', ty - 10); rc.setAttribute('width', tw); tip.setAttribute('opacity', 1);
+  };
+  svg.onpointerleave = () => { tip.setAttribute('opacity', 0); $$('.bar', svg).forEach((b) => b.classList.remove('hov')); };
+}
+function countUp(root) {
+  $$('[data-n]', root).forEach((el) => {
+    const to = +el.dataset.n, f = el.dataset.f, fmt = (v) => f === 'm' ? money(v) : f === 'm2' ? (v ? '+' : '') + money(v) : String(Math.round(v));
+    if (still()) { el.textContent = fmt(to); return; }
+    let k = 0; const n = 40; el.textContent = fmt(0);
+    const iv = setInterval(() => { k++; const p = 1 - Math.pow(1 - k / n, 3); el.textContent = fmt(k >= n ? to : to * p); if (k >= n) clearInterval(iv); }, 22);
+  });
+}
+function renderReport(d, keepScroll) {
+  clearInterval(typer);
+  const rs = $('#rscroll'), top = rs.scrollTop, amt = amount(d), vr = variance(d), ds = docState(d), ob = openBlocks(d);
+  $('#crumb').innerHTML = `payables / <b>${d.key}</b> · ${d.vendor}`;
+  let k = 0; const dl = () => `style="animation-delay:${(k++) * 70}ms"`;
+  const num = (v, f) => keepScroll ? (f === 'm' ? money(v) : f === 'm2' ? (v ? '+' : '') + money(v) : v) : `<span data-n="${v}" data-f="${f}"></span>`;
+  const docSub = [money(d.lines.reduce((s, l) => s + l[1] * l[2], 0), 1), ds[1] === 'missing' ? 'not posted' : 'all received', money(amt, 1)];
+  const docT = [['Purchase order', d.po], ['Goods receipt', ds[1] === 'missing' ? 'Missing' : d.gr], ['Invoice', d.key]];
+  const flagsSorted = [...d.flags].sort((a, b) => (a.res ? 2 : a.sev === 'block' ? 0 : a.sev === 'warn' ? 1 : 3) - (b.res ? 2 : b.sev === 'block' ? 0 : b.sev === 'warn' ? 1 : 3));
+  rs.classList.toggle('calm', !!keepScroll);
+  rs.innerHTML = `
+    <div class="rhead rv" ${dl()}>
+      <div class="r1"><span class="pill ${d.status}">${SL[d.status]}</span><span class="tag">${d.po}</span><span class="tag">${d.terms}</span><span class="tag">${d.cat}</span></div>
+      <h1>${d.vendor}</h1>
+      <p class="desc">${d.desc}</p>
+      <div class="rmeta"><span><span class="av">${d.av}</span><b>${d.owner}</b> owns the PO</span><span>${d.dueIn < 0 ? 'was due' : 'due'} <b>${d.due}</b></span><span>${d.lines.length} line${d.lines.length > 1 ? 's' : ''}</span>${d.discount && !isFinal(d) ? `<span>discount <b>${money(d.discount, 1)}</b> by ${d.pay}</span>` : ''}</div>
+    </div>
+    <div class="tiles rv" ${dl()}>
+      <div class="tile hi"><span class="k">amount</span><b>${num(Math.round(amt), 'm')}</b><small>${money(amt, 1)} · ${d.terms}</small></div>
+      <div class="tile ${d.risk >= 70 ? 'neg' : d.risk >= 40 ? 'amb' : 'ok'}"><span class="k">risk score</span><b>${num(d.risk, 'i')}</b><small>${d.risk >= 70 ? 'high' : d.risk >= 40 ? 'medium' : 'low'} risk</small><div class="tb"><i style="width:${d.risk}%;background:${riskC(d.risk)};box-shadow:0 0 8px ${riskC(d.risk)}"></i></div></div>
+      <div class="tile ${vr > 0 ? 'amb' : ''}"><span class="k">vs PO</span><b>${num(Math.round(vr), 'm2')}</b><small>${vr > 0 ? 'billed above the PO' : 'matches the PO price'}</small></div>
+      <div class="tile ${ob.length ? 'neg' : ''}"><span class="k">blockers</span><b>${num(ob.length, 'i')}</b><small>${ob.length ? ob[0].t : isFinal(d) ? SL[d.status].toLowerCase() : 'clear to pay'}</small></div>
+    </div>
+    <div class="box rv" ${dl()}><div class="bh"><span class="me"></span><h3>Vesper's read</h3><span class="sp"></span><span class="note">audited ${d.flags.length + 4} checks</span></div>
+      <p class="read typing" id="read"></p>
+      <div class="conf"><span>confidence in this read</span><div class="meter"><i style="width:${d.conf}%"></i></div><b>${d.conf}%</b></div></div>
+    <div class="box rv" ${dl()}><div class="bh"><h3>Three-way match</h3><span class="sp"></span><span class="note">purchase order → receipt → invoice</span></div>
+      <div class="docs">${[0, 1, 2].map((i) => `${i ? `<span class="link ${ds[i]}"></span>` : ''}<div class="doc ${ds[i]}" style="animation-delay:${250 + i * 90}ms"><span class="dk">${docT[i][0]}</span><b>${docT[i][1]}</b><small>${docSub[i]}</small><i class="ck"></i></div>`).join('')}</div>
+      <table class="lt"><thead><tr><th>Line</th><th>PO</th><th class="hide">Received</th><th>Invoiced</th><th>Total</th><th></th></tr></thead><tbody>
+      ${d.lines.map((l, i) => { const ok = lineOk(l), px = Math.abs(l[5] - l[2]) >= 0.005; return `<tr style="animation-delay:${350 + i * 60}ms"><td>${l[0]}</td><td>${l[1].toLocaleString('en-US')} × ${money(l[2], 1)}</td><td class="hide${l[3] == null ? ' m' : ''}">${l[3] == null ? 'not posted' : l[3].toLocaleString('en-US')}</td><td class="${px ? 'x' : ''}">${l[4].toLocaleString('en-US')} × ${money(l[5], 1)}</td><td>${money(l[4] * l[5], 1)}</td><td><span class="dot${ok ? '' : l[3] == null ? ' missing' : ' bad'}"></span></td></tr>`; }).join('')}
+      </tbody><tfoot><tr><td>Total</td><td></td><td class="hide"></td><td></td><td>${money(amt, 1)}</td><td></td></tr></tfoot></table></div>
+    <div class="box rv" ${dl()}><div class="bh"><h3>Checks</h3><span class="sp"></span><span class="note">${ob.length ? `${ob.length} blocking payment` : 'nothing blocking payment'}</span></div>
+      ${flagsSorted.map((f, i) => `<div class="ck2 ${f.res ? 'res' : f.sev}" style="animation-delay:${300 + i * 70}ms"><span class="ic"></span><div><b>${f.t}</b><p>${f.x}</p>${f.diff && !f.res ? `<div class="diff"><span><small>was</small>${f.diff[0]}</span><em>→</em><span class="new"><small>now</small>${f.diff[1]}</span></div>` : ''}</div><span class="st">${f.res ? 'resolved' : f.sev === 'block' ? 'blocks payment' : f.sev === 'warn' ? 'warning' : 'passed'}</span></div>`).join('')}</div>
+    <div class="box rv" ${dl()}><div class="bh"><h3>Billing history</h3><span class="sp"></span><span class="note">${d.vendor} · last 12 months · hover</span></div><div class="chart" id="chart"></div></div>
+    <div class="box rv" ${dl()}><div class="bh"><h3>Timeline</h3></div><div class="tl">${d.timeline.map(([tm, x, cl], i) => `<div class="te ${cl}${i === d.fresh ? ' fresh' : ''}" style="animation-delay:${400 + i * 70}ms"><time>${tm}</time><span>${x}</span></div>`).join('')}</div></div>`;
+  d.fresh = -1;
+  if (!keepScroll) countUp(rs);
+  $('#chart').innerHTML = chartHTML(d, $('#chart').clientWidth); wireChart(d);
+  const rd = $('#read'), text = d.read + (d.reDone ? ' ' + d.reInsight : '');
+  if (keepScroll || still()) { rd.textContent = text; rd.classList.add('done'); }
+  else { let i = 0; typer = setInterval(() => { i += 3; rd.textContent = text.slice(0, i); if (i >= text.length) { clearInterval(typer); rd.classList.add('done'); } }, 15); }
+  rs.scrollTop = keepScroll ? top : 0;
+}
+
+/* ---------- actions ---------- */
+function renderActions(d) {
+  $('#sugs').innerHTML = d.recs.map(([tt, s], i) => `<button class="sug${d.applied[i] ? ' done' : ''}" data-i="${i}" style="animation-delay:${i * 80}ms" onclick="runSug(${i})"><span class="fill"></span><b>${tt}</b><small>${s}</small></button>`).join('') || '<p class="empty" style="padding:14px">Nothing to suggest. This one is settled.</p>';
+  const flags = { approve: d.status === 'approved', hold: d.status === 'held', verify: d.verified, credit: d.credited, dispute: d.status === 'disputed', reject: d.status === 'rejected' };
+  const b0 = openBlocks(d)[0];
+  const primary = isFinal(d) ? '' : !b0 ? 'approve' : b0.fix === 'verify' ? (d.verified ? '' : 'verify') : b0.fix === 'credit' ? 'credit' : b0.fix === 'reject' ? 'reject' : '';
+  $$('#btns .ab').forEach((bt) => {
+    const [a, label, , , doneLabel] = BTN.find((x) => x[0] === bt.dataset.a), on = !!flags[a];
+    bt.classList.toggle('state', on); bt.classList.toggle('primary', a === primary && !on); $('.lb', bt).textContent = on ? doneLabel : label;
+  });
+}
+function burst(ev) {
+  if (still()) return; const b = ev?.currentTarget; let x, y;
+  if (ev && ev.clientX) { x = ev.clientX; y = ev.clientY; } else if (b?.getBoundingClientRect) { const r = b.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2; } else return;
+  const s = document.createElement('span'); s.className = 'burst'; s.style.left = x + 'px'; s.style.top = y + 'px'; document.body.appendChild(s); setTimeout(() => s.remove(), 1050);
+}
+function stamp(text, sub) {
+  const s = $('#stamp'); $('b', s).textContent = text; $('small', s).textContent = sub; s.classList.remove('on'); void s.offsetWidth; s.classList.add('on');
+  const m = $('#moon'); m.classList.add('flare'); setTimeout(() => m.classList.remove('flare'), 1600);
+}
+function shake(a) { const b = $(`#btns [data-a="${a}"]`); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); }
+function refresh(d) { restatus(d); renderList(); renderActions(d); if (current === d.id) renderReport(d, true); updateCounts(); }
+function markRec(d, kind) { d.recs.forEach(([, , k], i) => { if (k === kind) d.applied[i] = true; }); }
+function resolve(d, fix) { d.flags.forEach((f) => { if (f.fix === fix) f.res = true; }); }
+function act(a, ev) {
+  const d = byId(current); if (!d) return;
+  if (isFinal(d) && a !== 'reaudit') return toast(`${d.key} is already ${SL[d.status].toLowerCase()}.`);
+  if (a === 'approve') {
+    const b = openBlocks(d)[0];
+    if (b) { shake('approve'); return toast(`Can't approve yet: ${b.t.charAt(0).toLowerCase() + b.t.slice(1)}.`); }
+    d.status = 'approved'; markRec(d, 'approve'); burst(ev);
+    const pay = d.pay || 'Dec 12', save = d.discount ? ` · saves ${money(d.discount, 1)}` : '';
+    addTL(d, `You approved ${money(amount(d), 1)} for the ${pay} pay run${d.discount ? `, with the ${money(d.discount, 1)} discount` : ''}`, 'you');
+    stamp('Approved', `${d.key} · ${money(amount(d), 1)} · pays ${pay}${save}`); addTask(`Adding ${d.key} to the ${pay} pay run`, 5000);
+    toast(`Approved ${d.key}. It pays on ${pay}.`);
+  } else if (a === 'hold') {
+    d.status = 'held'; markRec(d, 'hold'); addTL(d, 'You put the invoice on hold', 'you'); stamp('On hold', `${d.key} · out of the pay run`); toast(`${d.key} is on hold. It won't pay until you release it.`);
+  } else if (a === 'reject') {
+    d.status = 'rejected'; markRec(d, 'reject'); addTL(d, 'You rejected the invoice', 'you'); stamp('Rejected', `${d.key} · ${d.vendor} told by email`); addTask(`Writing to ${d.vendor} about ${d.key}`, 5000); toast(`Rejected ${d.key}. Vesper is writing to ${d.vendor}.`);
+  } else if (a === 'dispute') {
+    const vr = variance(d); if (vr <= 0) { shake('dispute'); return toast('Nothing to dispute: every line matches the PO price.'); }
+    d.status = 'disputed'; markRec(d, 'dispute'); addTL(d, `You short-paid to the PO price and disputed ${money(vr, 1)}`, 'you'); stamp('Disputed', `${d.key} · ${money(vr, 1)} held back`); toast(`Disputed ${money(vr, 1)}. Vesper will pay the PO amount on the next run.`);
+  } else if (a === 'credit') {
+    const vr = variance(d); if (vr <= 0) return toast('No price variance on this invoice.');
+    d.credited = true; d.lines.forEach((l) => { l[5] = l[2]; }); resolve(d, 'credit'); markRec(d, 'credit'); d.history[11] = amount(d); d.risk = Math.min(d.risk, 18);
+    addTL(d, `You requested a credit note for ${money(vr, 1)}`, 'you'); addTL(d, `<b>Vesper</b> matched ${d.vendor}'s credit note to the invoice`, 'r'); burst(ev);
+    toast(`Credit note for ${money(vr, 1)} matched. The invoice is now ${money(amount(d), 1)}.`);
+  } else if (a === 'verify') return verify(d, ev);
+  else if (a === 'reaudit') return reaudit(d);
+  refresh(d);
+}
+function verify(d) {
+  if (d.verified) return toast('Already checked by phone.');
+  if (d.verifying) return; d.verifying = true; toast(`Vesper is calling ${d.vendor} on the number in the vendor master.`);
+  $('#aState').textContent = 'on a call';
+  setTimeout(() => {
+    d.verifying = false; d.verified = true; $('#aState').textContent = 'auditing'; markRec(d, 'verify');
+    if (d.verifyFails) {
+      const f = d.flags.find((x) => x.fix === 'verify'); f.t = 'Halden says their bank did not change'; f.x = 'Vesper called the number in the vendor master. Halden confirmed no change and never sent that email. The new account is likely a fraud.';
+      d.risk = 97; addTL(d, '<b>Vesper</b> called Halden: they did not change banks', 'bad');
+      d.recs.push(['Pay the real account', 'Undoes the bank change and reports the email to Security', 'revert']);
+      toast('Halden did not change banks. The email was likely a fraud.');
+    } else {
+      addTL(d, '<b>Vesper</b> checked the bank details by phone: no change', 'r'); toast('Bank details match the vendor master. Nothing changed.');
+    }
+    if (current === d.id) refresh(d); else restatus(d);
+  }, still() ? 100 : 2200);
+}
+function reaudit(d) {
+  if (sweeping) return; sweeping = true; const w = $('#sweep'); w.classList.remove('on'); void w.offsetWidth; w.classList.add('on');
+  toast(`Vesper is re-auditing ${d.key} line by line.`);
+  setTimeout(() => {
+    sweeping = false; w.classList.remove('on');
+    if (!d.reDone) { d.reDone = true; d.conf = Math.min(99, d.conf + 2); }
+    addTL(d, `<b>Vesper</b> re-audited it: ${d.reInsight.charAt(0).toLowerCase() + d.reInsight.slice(1)}`, 'r');
+    if (current === d.id) renderReport(d, true);
+    toast('Re-audit done. Vesper added what it found to the read.');
+  }, still() ? 100 : 2300);
+}
+function runSug(i) {
+  const d = byId(current); if (!d || d.applied[i] || d.sugRunning) return;
+  if (isFinal(d)) return toast(`${d.key} is already ${SL[d.status].toLowerCase()}.`);
+  const [tt, , kind] = d.recs[i]; $(`.sug[data-i="${i}"]`).classList.add('run'); d.sugRunning = true;
+  setTimeout(() => {
+    d.sugRunning = false; if (current !== d.id) return;
+    if (kind === 'receipt') {
+      d.lines.forEach((l) => { l[3] = l[1]; }); d.gr = 'GR-7731'; resolve(d, 'receipt'); d.applied[i] = true; d.risk = 8;
+      addTL(d, '<b>Vesper</b> asked Jo. Jo posted GR-7731 for the event', 'r'); toast('Jo posted the receipt. The three-way match passes now.'); refresh(d);
+    } else if (kind === 'route') {
+      resolve(d, 'route'); d.applied[i] = true; d.risk = 20; addTL(d, '<b>Vesper</b> sent INV-5501 and INV-5502 to Ana. Ana approved $19,900.00', 'r'); toast('Ana, the controller, approved both invoices.'); refresh(d);
+    } else if (kind === 'revert') {
+      resolve(d, 'verify'); d.applied[i] = true; d.risk = 22; d.flags.forEach((f) => { if (f.diff) f.x = 'Payment goes to the account on file, •••• 4410. Security has the email.'; });
+      addTL(d, '<b>Vesper</b> undid the bank change and sent the email to Security', 'r'); toast('Bank change undone. The payment will go to the real Halden account.'); refresh(d);
+    } else if (kind === 'generic') { d.applied[i] = true; addTL(d, `<b>Vesper</b> did "${tt}" (you approved)`, 'r'); toast(`Done: ${tt}.`); refresh(d); }
+    else { act(kind); if (kind !== 'approve' || d.status === 'approved') d.applied[i] = true; renderActions(d); }
+  }, still() ? 50 : 1600);
+}
+
+/* ---------- background agent ---------- */
+function addTask(label, dur = 6000) { tasks.splice(Math.min(1, tasks.length), 0, { label, dur, t: 0 }); renderJournal(); updateCounts(); }
+function renderJournal() {
+  const key = tasks.slice(0, 4).map((t) => t.label).join('|') + '#' + done.map((t) => t.label).join('|'), j = $('#journal');
+  if (key !== jKey) {
+    jKey = key;
+    j.innerHTML = tasks.slice(0, 4).map((t, i) => `<div class="job${i ? '' : ' cur'}"><b>${t.label}</b><div class="jm"><span>${i ? 'queued' : 'running'}</span><span class="pc">${i ? 'next' : ''}</span></div>${i ? '' : '<div class="bar"><i></i></div>'}</div>`).join('')
+      + done.map((t) => `<div class="job done"><b>${t.label}</b><div class="jm"><span>${t.result}</span><span>${t.at}</span></div></div>`).join('');
+  }
+  const t = tasks[0];
+  if (t) {
+    const p = Math.min(100, Math.round(t.t / t.dur * 100)), c = $('.job.cur', j);
+    if (c) { $('.pc', c).textContent = p + '%'; $('.bar i', c).style.width = p + '%'; }
+    if ($('#aTask').textContent !== t.label) $('#aTask').textContent = t.label;
+    $('#aBar').style.width = p + '%';
+  }
+  $('#nLog').textContent = tasks.length;
+}
+function finishTask(t) {
+  let result = 'nothing new';
+  if (t.target && PENDING[t.target]) {
+    const d = prep(PENDING[t.target], true); delete PENDING[t.target]; invs.unshift(d); result = `added ${d.key}`;
+    renderList(d.id); updateCounts();
+    const m = $('#mini'); m.classList.remove('flare'); void m.offsetWidth; m.classList.add('flare');
+    $('#aState').textContent = 'new invoice'; setTimeout(() => { $('#aState').textContent = 'auditing'; }, 2400);
+    toast(`Vesper audited ${d.key} ${d.vendor}: ${SL[d.status].toLowerCase()}`);
+  } else if (/Adding|Writing/.test(t.label)) result = 'done';
+  done.unshift({ label: t.label, result, at: clockTxt() }); done.length = Math.min(done.length, 3);
+}
+setInterval(() => {
+  if (!tasks.length) tasks.push({ label: IDLE[idleI++ % IDLE.length], dur: 7000, t: 0 });
+  const t = tasks[0]; t.t += 250;
+  if (t.t >= t.dur) { tasks.shift(); finishTask(t); }
+  renderJournal();
+}, 250);
+
+/* ---------- palette, toast ---------- */
+let pSel = 0, pOpts = [];
+function palOpts(q) {
+  const o = [...invs.map((d) => ({ t: `${d.vendor} ${money(amount(d))}`, s: d.key, ic: 'doc', run: () => select(d.id) })),
+    ...BTN.map(([a, l, k, ic]) => ({ t: l, s: k, ic, run: () => act(a) })),
+    { t: 'Turn motion on or off', s: 'setting', ic: 'wave', run: toggleMotion },
+    { t: 'Show ready to pay', s: 'filter', ic: 'check', run: () => setFilter('ready') }];
+  q = q.trim().toLowerCase(); return o.filter((x) => (x.t + ' ' + x.s).toLowerCase().includes(q));
+}
+function renderPal() { pOpts = palOpts($('#pIn').value); pSel = Math.min(pSel, Math.max(0, pOpts.length - 1)); $('#pList').innerHTML = pOpts.map((o, i) => `<div class="po2${i === pSel ? ' sel' : ''}" data-i="${i}">${ico(o.ic)}<span>${o.t}</span><small>${o.s}</small></div>`).join('') || '<p class="empty" style="padding:20px">No match.</p>'; }
+function openPal() { $('#scrim').classList.add('on'); $('#pIn').value = ''; pSel = 0; renderPal(); setTimeout(() => $('#pIn').focus(), 30); }
+function closePal() { $('#scrim').classList.remove('on'); $('#pIn').blur(); }
+$('#pIn').addEventListener('input', () => { pSel = 0; renderPal(); });
+$('#pList').addEventListener('click', (e) => { const el = e.target.closest('.po2'); if (el) { closePal(); pOpts[+el.dataset.i].run(); } });
+$('#scrim').addEventListener('click', (e) => { if (e.target.id === 'scrim') closePal(); });
+let tt; function toast(t) { $('#toastT').textContent = t; const el = $('#toast'); el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), 2900); }
+function toggleMotion() { const on = document.documentElement.classList.toggle('still'); $('#tgMotion').classList.toggle('on', !on); toast(on ? 'Motion is off.' : 'Motion is on.'); }
+
+document.addEventListener('keydown', (e) => {
+  if ($('#scrim').classList.contains('on')) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pSel = (pSel + (e.key === 'ArrowDown' ? 1 : -1) + pOpts.length) % Math.max(1, pOpts.length); renderPal(); $('.po2.sel')?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter' && pOpts[pSel]) { closePal(); pOpts[pSel].run(); }
+    else if (e.key === 'Escape') closePal();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPal(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (k === 'j' || e.key === 'ArrowDown') { e.preventDefault(); step(1); }
+  else if (k === 'k' || e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
+  else { const b = BTN.find((x) => x[2].toLowerCase() === k); if (b) act(b[0], { currentTarget: $(`#btns [data-a="${b[0]}"]`) }); }
+});
+
+/* ---------- init ---------- */
+function starField(n, maxSize) { return Array.from({ length: n }, () => `${(Math.random() * 106).toFixed(2)}vw ${(Math.random() * 100).toFixed(2)}vh 0 ${(Math.random() * maxSize).toFixed(1)}px rgba(${200 + (Math.random() * 55 | 0)}, ${215 + (Math.random() * 40 | 0)}, 255, ${(0.25 + Math.random() * 0.65).toFixed(2)})`).join(','); }
+$('#st1').style.boxShadow = starField(140, 0.6); $('#st2').style.boxShadow = starField(70, 1); $('#st3').style.boxShadow = starField(18, 1.4);
+function movePill(el) { const m = $('#mpill'); m.style.transform = `translateY(${el.offsetTop - 10}px)`; m.style.height = el.offsetHeight + 'px'; }
+$('#menu').insertAdjacentHTML('beforeend', MENU.map(([k, l, ic, n], i) => `<button class="mi${i ? '' : ' on'}" data-k="${k}">${ico(ic)}<span>${l}</span><span class="n" id="${k === 'inv' ? 'nInv' : k === 'log' ? 'nLog' : ''}">${n}</span></button>`).join(''));
+$$('.mi').forEach((b) => b.addEventListener('click', () => { $$('.mi').forEach((x) => x.classList.toggle('on', x === b)); movePill(b); if (b.dataset.k !== 'inv') toast(`Design only: ${$('span', b).textContent} is not built in this template.`); }));
+$('#sMatch').innerHTML = `${ico('link')}<span>Auto-match receipts</span><button class="tg on" id="tgMatch" aria-label="Auto-match receipts"></button>`;
+$('#sBank').innerHTML = `${ico('shield')}<span>Hold on bank change</span><button class="tg on" id="tgBank" aria-label="Hold on bank change"></button>`;
+$('#sMotion').innerHTML = `${ico('wave')}<span>Motion</span><button class="tg on" id="tgMotion" aria-label="Motion"></button>`;
+$('#sRun').innerHTML = `${ico('cal')}<span>Pay run</span><span class="mseg" id="mseg"><button>Tue</button><button class="on">Fri</button></span>`;
+$('#tgMatch').onclick = (e) => { const on = e.currentTarget.classList.toggle('on'); toast(on ? 'Vesper matches new receipts as they post.' : 'Vesper waits for you to start matching.'); };
+$('#tgBank').onclick = (e) => { const on = e.currentTarget.classList.toggle('on'); toast(on ? 'Any bank change holds the payment until checked by phone.' : 'Bank changes are flagged but do not hold payment.'); };
+$('#tgMotion').onclick = toggleMotion;
+$$('#mseg button').forEach((b) => b.onclick = () => { $$('#mseg button').forEach((x) => x.classList.toggle('on', x === b)); toast(`Pay runs move to ${b.textContent === 'Tue' ? 'Tuesdays' : 'Fridays'}. Vesper re-checks due dates.`); addTask('Re-checking due dates for the new pay run', 5000); });
+$('#btns').innerHTML = BTN.map(([a, l, k, ic]) => `<button class="ab" data-a="${a}" onclick="act('${a}', event)"><span class="ic">${ico(ic)}</span><span class="lb">${l}</span><kbd>${k}</kbd></button>`).join('');
+$('#palBtn').innerHTML = ico('cmd'); $('#palBtn').onclick = openPal;
+$('#prevBtn').innerHTML = ico('up'); $('#prevBtn').onclick = () => step(-1);
+$('#nextBtn').innerHTML = ico('down'); $('#nextBtn').onclick = () => step(1);
+$$('#seg button').forEach((b) => b.onclick = () => setFilter(b.dataset.f));
+document.addEventListener('pointermove', (e) => { $$('.col').forEach((c) => { const r = c.getBoundingClientRect(); c.style.setProperty('--mx', e.clientX - r.left + 'px'); c.style.setProperty('--my', e.clientY - r.top + 'px'); }); });
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const d = byId(current); if (d) renderReport(d, true); movePill($('.mi.on')); }, 150); });
+
+invs = INVS.map((d) => prep(d));
+current = invs[0].id;
+renderList('enter');
+select(current);
+movePill($('.mi.on'));
+renderJournal();
+</script>
+</body>
+</html>

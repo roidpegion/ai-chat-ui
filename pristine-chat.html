@@ -1,0 +1,297 @@
+<title>Pristine Chat</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..400;500;600&display=swap">
+<style>
+/* Pristine chat UI: left sidebar + centered thread + floating composer. Motion-first.
+   Graphite Sand with cyan beams. All interactions smooth: springs for objects, eases for text. */
+
+@property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+
+:root {
+  --bg: #0a0a09;
+  --surface: #0f0f0e;
+  --raise: #151514;
+  --input-bg: #1a1a19;
+  --line: #242421;
+  --fg: #edebe6;
+  --muted: #8d8b82;
+  --accent: #5fe3ff;
+  --beam1: #4fa3ff;
+  --beam2: #5fe3ff;
+
+  --sans: "Geist", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+  --t-fast: 150ms;
+  --t-mid: 300ms;
+  --t-slow: 500ms;
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #fafaf8;
+    --surface: #f5f3f0;
+    --raise: #ede9e3;
+    --input-bg: #e8e4de;
+    --line: #d4cfc5;
+    --fg: #1a1915;
+    --muted: #7a7570;
+    --accent: #0088cc;
+    --beam1: #0077bb;
+    --beam2: #0088cc;
+    color-scheme: light;
+  }
+}
+
+:root[data-theme="light"] {
+  --bg: #fafaf8;
+  --surface: #f5f3f0;
+  --raise: #ede9e3;
+  --input-bg: #e8e4de;
+  --line: #d4cfc5;
+  --fg: #1a1915;
+  --muted: #7a7570;
+  --accent: #0088cc;
+  --beam1: #0077bb;
+  --beam2: #0088cc;
+  color-scheme: light;
+}
+
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 15px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  display: flex;
+}
+
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+input { font: inherit; color: inherit; }
+input::placeholder { color: var(--muted); }
+
+/* Layout */
+.app { display: flex; width: 100%; height: 100%; gap: 0; }
+.sidebar { width: 240px; background: var(--surface); border-right: 1px solid var(--line); overflow-y: auto; overflow-x: hidden; flex: none; }
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.thread { flex: 1; overflow-y: auto; overflow-x: hidden; }
+
+/* Sidebar */
+.sidebar { padding: 12px; display: flex; flex-direction: column; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 6px 0 20px; }
+.mark { width: 20px; height: 20px; border-radius: 50%; background: conic-gradient(from var(--a), var(--beam1), var(--beam2), var(--beam1)); animation: spin 8s linear infinite; }
+.mark::after { content: ""; position: absolute; inset: 2px; border-radius: 50%; background: var(--surface); }
+.brand b { font-weight: 600; font-size: 14px; letter-spacing: -.01em; }
+
+.new-btn { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--raise); font-size: 14px; font-weight: 500; transition: all var(--t-mid) var(--ease-out); }
+.new-btn:hover { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 8%, transparent); }
+.new-btn:active { transform: scale(.96); }
+
+.nav { flex: 1; overflow-y: auto; margin-top: 8px; display: flex; flex-direction: column; gap: 2px; padding-right: 4px; }
+.nav-item { display: flex; align-items: center; padding: 8px 10px; border-radius: 8px; color: var(--muted); font-size: 14px; cursor: pointer; transition: all var(--t-fast) var(--ease-out); }
+.nav-item:hover { color: var(--fg); background: color-mix(in oklab, var(--fg) 5%, transparent); }
+.nav-item.active { color: var(--fg); background: color-mix(in oklab, var(--accent) 12%, transparent); }
+.nav-item.active::before { content: ""; position: absolute; left: 0; width: 2px; height: 32px; background: var(--accent); border-radius: 0 2px 2px 0; }
+
+/* Top bar */
+.top { display: flex; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line); flex: none; gap: 12px; }
+.title { font-weight: 500; font-size: 15px; }
+.status { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+
+/* Messages */
+.col { max-width: 700px; margin: 0 auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 20px; width: 100%; box-sizing: border-box; }
+.msg { display: flex; gap: 12px; animation: rise .5s var(--ease-out) both; }
+.msg.user { justify-content: flex-end; gap: 0; }
+
+.bubble { max-width: 75%; padding: 10px 15px; border-radius: 16px; line-height: 1.6; word-wrap: break-word; }
+.msg .bubble { background: var(--raise); border: 1px solid var(--line); }
+.msg.user .bubble { background: var(--accent); color: var(--bg); border: none; border-radius: 16px 4px 16px 16px; }
+
+.avatar { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: linear-gradient(135deg, var(--beam2), var(--beam1)); color: var(--bg); }
+.msg.user .avatar { display: none; }
+
+.thinking { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse .8s ease-in-out infinite; }
+.dot:nth-child(2) { animation-delay: .15s; }
+.dot:nth-child(3) { animation-delay: .3s; }
+
+/* Composer */
+.dock { padding: 16px 20px; border-top: 1px solid var(--line); background: var(--surface); flex: none; }
+.composer { max-width: 700px; margin: 0 auto; width: 100%; }
+.input-wrap { display: flex; gap: 10px; align-items: flex-end; }
+.composer textarea { flex: 1; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--input-bg); color: var(--fg); resize: none; height: 40px; max-height: 120px; transition: all var(--t-fast) var(--ease-out); font-size: 15px; }
+.composer textarea:focus { outline: none; border-color: var(--accent); background: color-mix(in oklab, var(--input-bg) 100%, var(--accent) 3%); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 8%, transparent); }
+.send-btn { width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: var(--bg); display: grid; place-items: center; font-weight: 600; transition: all var(--t-mid) var(--spring); }
+.send-btn:hover:not(:disabled) { transform: scale(1.1); box-shadow: 0 8px 24px color-mix(in oklab, var(--accent) 40%, transparent); }
+.send-btn:active:not(:disabled) { transform: scale(.92); }
+.send-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+/* Animations */
+@keyframes spin { to { --a: 360deg; } }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes pulse { 0%, 100% { opacity: .4; } 50% { opacity: 1; } }
+@keyframes pop { from { opacity: 0; transform: scale(.8); } }
+
+/* Phone */
+@media (max-width: 640px) {
+  .sidebar { width: 60px; }
+  .brand b, .nav-item { display: none; }
+  .mark { margin: 0 auto; }
+  .col { padding: 16px 12px; max-width: 100%; }
+  .bubble { max-width: 90%; }
+}
+</style>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div style="position: relative;">
+        <div class="mark"></div>
+      </div>
+      <b>Chat</b>
+    </div>
+    <button class="new-btn" onclick="newChat()">
+      <span>➕</span>
+      <span>New</span>
+    </button>
+    <nav class="nav" id="nav"></nav>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <div class="title" id="title">New chat</div>
+      <div class="status" id="status"></div>
+    </div>
+
+    <div class="thread" id="thread">
+      <div class="col" id="col"></div>
+    </div>
+
+    <div class="dock">
+      <div class="composer">
+        <div class="input-wrap">
+          <textarea id="ta" placeholder="Ask anything..." rows="1"></textarea>
+          <button class="send-btn" id="send" disabled onclick="send()">↑</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+
+// State
+let chats = {
+  demo: { title: 'Design system for chat', msgs: [{ u: 'Show me a clean, minimal chat interface.' }] }
+};
+let current = null;
+let busy = false;
+
+// Setup
+const ta = $('#ta');
+ta.addEventListener('input', () => {
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight, 120) + 'px';
+  $('#send').disabled = !ta.value.trim();
+});
+ta.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    send();
+  }
+});
+
+function buildNav() {
+  const nav = $('#nav');
+  nav.innerHTML = Object.entries(chats).map(([id, chat]) =>
+    `<div class="nav-item ${id === current ? 'active' : ''}" onclick="openChat('${id}')" style="position: relative;">
+      ${chat.title.slice(0, 20)}
+    </div>`
+  ).join('');
+}
+
+function openChat(id) {
+  current = id;
+  buildNav();
+  $('#title').textContent = chats[id].title;
+  renderChat(id);
+}
+
+function renderChat(id) {
+  const col = $('#col');
+  const chat = chats[id];
+  col.innerHTML = chat.msgs.map((m, i) => {
+    if (m.u) {
+      return `<div class="msg" style="animation-delay: ${i * 50}ms;">
+        <div class="bubble">${m.u}</div>
+      </div>`;
+    } else {
+      return `<div class="msg" style="animation-delay: ${i * 50}ms;">
+        <div class="avatar">AI</div>
+        <div class="bubble">${m.a}</div>
+      </div>`;
+    }
+  }).join('');
+  $('#thread').scrollTop = $('#thread').scrollHeight;
+}
+
+async function send() {
+  const text = ta.value.trim();
+  if (!text || busy) return;
+
+  busy = true;
+  const id = current || 'new';
+  if (!chats[id]) {
+    chats[id] = { title: text.slice(0, 30), msgs: [] };
+    buildNav();
+    openChat(id);
+  }
+
+  chats[id].msgs.push({ u: text });
+  renderChat(id);
+  ta.value = '';
+  ta.style.height = '40px';
+  $('#send').disabled = true;
+
+  // Simulate thinking
+  const col = $('#col');
+  const thinking = document.createElement('div');
+  thinking.className = 'msg';
+  thinking.innerHTML = `<div class="avatar">AI</div><div class="thinking"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>`;
+  col.appendChild(thinking);
+  $('#thread').scrollTop = $('#thread').scrollHeight;
+
+  await new Promise(r => setTimeout(r, 1200 + Math.random() * 800));
+
+  const reply = "This is a scripted reply. Watch how it animates in smoothly with the message thread. The beam effects and smooth transitions create a pristine feeling.";
+  thinking.remove();
+
+  chats[id].msgs.push({ a: reply });
+  renderChat(id);
+
+  busy = false;
+}
+
+function newChat() {
+  const id = 'chat' + Date.now();
+  chats[id] = { title: 'New chat', msgs: [] };
+  openChat(id);
+  ta.focus();
+}
+
+// Init
+openChat('demo');
+</script>

@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watchpost - threat hunting workbench</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #08090a; --p1: #111214; --p2: #16181b; --p3: #1d2024; --p4: #272a2f;
+  --line: rgba(255, 255, 255, .065); --line2: rgba(255, 255, 255, .12);
+  --ink: #e8e9eb; --ink2: #a3a7ae; --ink3: #6b7078; --ink4: #42464c;
+  --acc: #ff6a1a; --acc2: #ff9150; --accd: rgba(255, 106, 26, .12); --accl: rgba(255, 106, 26, .4);
+  --steel: #c3ccd6;
+  --disp: "Chakra Petch", "Bahnschrift", system-ui, sans-serif;
+  --ui: "Barlow", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --snap: cubic-bezier(.7, 0, .2, 1);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 400 13px/1.45 var(--ui); overflow: hidden; -webkit-font-smoothing: antialiased; }
+body::before { content: ""; position: fixed; inset: 0; pointer-events: none;
+  background: radial-gradient(1100px 520px at 62% -12%, rgba(255, 106, 26, .06), transparent 60%),
+    linear-gradient(rgba(255, 255, 255, .016) 1px, transparent 1px) 0 0 / 100% 32px,
+    linear-gradient(90deg, rgba(255, 255, 255, .016) 1px, transparent 1px) 0 0 / 32px 100%; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: var(--p4); border-radius: 3px; }
+::-webkit-scrollbar-track { background: transparent; }
+svg { display: block; }
+
+/* ---------- frame ---------- */
+.app { position: relative; height: 100vh; display: grid; grid-template-columns: 232px 356px minmax(0, 1fr) 280px; gap: 10px; padding: 10px; }
+.col { position: relative; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 4px; background-color: var(--p1);
+  background-image: radial-gradient(600px 280px at 50% -20%, rgba(255, 255, 255, .035), transparent 70%),
+    linear-gradient(45deg, rgba(255, 255, 255, .017) 25%, transparent 25%, transparent 75%, rgba(255, 255, 255, .017) 75%),
+    linear-gradient(45deg, rgba(255, 255, 255, .017) 25%, transparent 25%, transparent 75%, rgba(255, 255, 255, .017) 75%);
+  background-size: auto, 6px 6px, 6px 6px; background-position: 0 0, 0 0, 3px 3px;
+  box-shadow: 0 24px 50px -24px rgba(0, 0, 0, .9), inset 0 1px 0 rgba(255, 255, 255, .04);
+  animation: boot .9s var(--snap) both; }
+.col:nth-child(2) { animation-delay: .07s; } .col:nth-child(3) { animation-delay: .14s; } .col:nth-child(4) { animation-delay: .21s; }
+@keyframes boot { from { opacity: 0; clip-path: inset(0 0 100% 0); } to { opacity: 1; clip-path: inset(-60px); } }
+.col::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 4; background: radial-gradient(380px circle at var(--mx, -999px) var(--my, -999px), rgba(255, 106, 26, .05), transparent 65%); }
+.hud::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 5; --c: var(--acc); --s: 12px;
+  background: linear-gradient(var(--c), var(--c)) 0 0 / var(--s) 1px, linear-gradient(var(--c), var(--c)) 0 0 / 1px var(--s),
+    linear-gradient(var(--c), var(--c)) 100% 0 / var(--s) 1px, linear-gradient(var(--c), var(--c)) 100% 0 / 1px var(--s),
+    linear-gradient(var(--c), var(--c)) 0 100% / var(--s) 1px, linear-gradient(var(--c), var(--c)) 0 100% / 1px var(--s),
+    linear-gradient(var(--c), var(--c)) 100% 100% / var(--s) 1px, linear-gradient(var(--c), var(--c)) 100% 100% / 1px var(--s);
+  background-repeat: no-repeat; opacity: .6; animation: corners 1.1s var(--ease) .35s both; }
+@keyframes corners { from { opacity: 0; transform: scale(1.03); } }
+.chead { display: flex; align-items: center; gap: 8px; padding: 15px 16px 11px; }
+.chead h2 { font: 600 14px var(--disp); letter-spacing: .1em; text-transform: uppercase; }
+.chead .n { font: 500 11px var(--mono); color: var(--ink3); }
+.sp { flex: 1; }
+.cap { font: 600 10px var(--disp); letter-spacing: .16em; text-transform: uppercase; color: var(--ink3); padding: 14px 16px 7px; }
+.ib { width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--line2); border-radius: 3px; color: var(--ink2); transition: color .2s, border-color .2s, background .2s; }
+.ib:hover { color: var(--ink); border-color: var(--acc); background: var(--accd); }
+.ib svg { width: 14px; height: 14px; }
+@keyframes blink { 50% { opacity: .2; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes rv { from { opacity: 0; transform: translateY(10px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes pop { from { opacity: 0; transform: scale(.4); } }
+
+/* ---------- left: menu, settings, agent ---------- */
+.brand { display: flex; gap: 10px; align-items: center; padding: 16px 16px 8px; }
+.brand svg { width: 32px; height: 32px; flex: none; }
+.brand .lg1 { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.4s var(--ease) .4s forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.brand .lg2 { transform-origin: 16px 16px; animation: spin 14s linear infinite; }
+.brand b { display: block; font: 700 17px/1.1 var(--disp); letter-spacing: .12em; text-transform: uppercase; }
+.brand small { display: block; color: var(--ink3); font-size: 11.5px; margin-top: 2px; }
+.clock { margin: 6px 12px 4px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 3px; background: rgba(0, 0, 0, .3); font: 500 11.5px var(--mono); color: var(--ink2); display: flex; align-items: center; gap: 8px; }
+.clock .ld { width: 6px; height: 6px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 8px var(--acc); animation: blink 1.4s steps(2) infinite; }
+.clock em { font-style: normal; color: var(--ink3); }
+.menu { position: relative; padding: 8px 8px 0; display: flex; flex-direction: column; gap: 2px; }
+.mi { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 3px; color: var(--ink2); font-weight: 500; text-align: left; transition: color .2s; }
+.mi:hover { color: var(--ink); }
+.mi svg { width: 16px; height: 16px; flex: none; }
+.mi.on { color: var(--ink); }
+.mi.on svg { color: var(--acc); }
+.mi .n { margin-left: auto; font: 500 11px var(--mono); color: var(--ink3); }
+.mi .n.hot { color: var(--acc); }
+.mbar { position: absolute; left: 8px; right: 8px; top: 0; height: 37px; border-radius: 3px; background: linear-gradient(90deg, var(--accd), rgba(255, 106, 26, .015)); border: 1px solid rgba(255, 106, 26, .2); transition: transform .45s var(--snap), height .45s var(--snap); }
+.mbar::before { content: ""; position: absolute; left: -1px; top: 9px; bottom: 9px; width: 2px; background: var(--acc); box-shadow: 0 0 10px var(--acc); }
+.srow { display: flex; align-items: center; gap: 10px; padding: 7px 16px; color: var(--ink2); }
+.srow svg { width: 15px; height: 15px; flex: none; color: var(--ink3); }
+.srow .v { margin-left: auto; font: 500 11px var(--mono); color: var(--ink); }
+.tg { margin-left: auto; width: 32px; height: 16px; border-radius: 2px; background: var(--p4); border: 1px solid var(--line2); position: relative; flex: none; transition: background .2s, border-color .2s; }
+.tg::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; background: var(--ink3); transition: transform .35s var(--snap), background .2s, box-shadow .2s; }
+.tg.on { background: var(--accd); border-color: rgba(255, 106, 26, .45); }
+.tg.on::after { transform: translateX(16px); background: var(--acc); box-shadow: 0 0 8px var(--acc); }
+.mseg { margin-left: auto; display: flex; border: 1px solid var(--line2); border-radius: 2px; overflow: hidden; }
+.mseg button { font: 500 10px var(--mono); padding: 2px 6px; color: var(--ink3); transition: background .2s, color .2s; }
+.mseg button.on { background: var(--acc); color: #170800; }
+.agent { position: relative; margin: auto 10px 10px; padding: 12px; border: 1px solid var(--line2); border-radius: 3px; background: linear-gradient(180deg, rgba(255, 106, 26, .05), rgba(0, 0, 0, .25)); }
+.agent.alert { animation: alertf 1.4s var(--ease); }
+@keyframes alertf { 0%, 45% { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc), 0 0 34px -4px rgba(255, 106, 26, .6); } }
+.agent .top { display: flex; gap: 12px; align-items: center; }
+.radar { position: relative; width: 74px; height: 74px; border-radius: 50%; flex: none; overflow: hidden; border: 1px solid rgba(255, 106, 26, .4);
+  background: radial-gradient(circle, rgba(255, 106, 26, .1), transparent 70%), repeating-radial-gradient(circle, transparent 0 11px, rgba(255, 106, 26, .2) 11px 12px); }
+.radar::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(255, 106, 26, .22), rgba(255, 106, 26, .22)) 50% 0 / 1px 100% no-repeat, linear-gradient(rgba(255, 106, 26, .22), rgba(255, 106, 26, .22)) 0 50% / 100% 1px no-repeat; }
+.radar .sweep { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0deg 285deg, rgba(255, 106, 26, .06) 300deg, rgba(255, 106, 26, .55) 359deg, transparent 360deg); animation: spin 2.6s linear infinite; }
+.radar .blip { position: absolute; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: var(--acc2); box-shadow: 0 0 8px var(--acc); animation: blipa 2.6s ease-out forwards; }
+.radar .blip.big { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; background: #fff; box-shadow: 0 0 0 3px rgba(255, 106, 26, .5), 0 0 14px var(--acc); animation-duration: 4s; }
+@keyframes blipa { 0% { opacity: 0; transform: scale(.3); } 8% { opacity: 1; transform: scale(1.5); } 100% { opacity: 0; transform: scale(1); } }
+.agent .who { display: flex; align-items: center; }
+.agent .who b { font: 700 14px var(--disp); letter-spacing: .12em; text-transform: uppercase; }
+.chip { position: absolute; top: -9px; right: 10px; font: 600 9px var(--mono); letter-spacing: .12em; padding: 2px 5px; border: 1px solid rgba(255, 106, 26, .5); color: var(--acc); border-radius: 2px; background: #121315; }
+.agent .task { color: var(--ink2); font-size: 12px; line-height: 1.35; margin-top: 5px; min-height: 32px; }
+.bar { height: 3px; background: var(--p4); margin-top: 10px; position: relative; overflow: hidden; }
+.bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--acc); box-shadow: 0 0 8px var(--acc); transition: width .25s linear; }
+.agent .meta { display: flex; justify-content: space-between; margin-top: 8px; font: 500 10.5px var(--mono); color: var(--ink3); }
+.agent .meta b { color: var(--ink2); font-weight: 500; }
+
+/* ---------- inbox ---------- */
+.seg { position: relative; margin: 0 12px 10px; display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line2); border-radius: 3px; background: rgba(0, 0, 0, .3); padding: 2px; }
+.seg button { position: relative; z-index: 1; padding: 6px 0; font: 600 10.5px var(--disp); letter-spacing: .1em; text-transform: uppercase; color: var(--ink3); transition: color .2s; }
+.seg button.on { color: var(--ink); }
+.knob { position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / 4); background: var(--p4); border-radius: 2px; box-shadow: inset 0 -2px 0 var(--acc); transition: transform .4s var(--snap); }
+.list { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+.det { position: relative; flex: none; text-align: left; width: 100%; padding: 11px 12px 11px 17px; border: 1px solid var(--line); border-radius: 3px; background: var(--p2); overflow: hidden; transition: border-color .2s, background .2s; }
+.det:hover { border-color: var(--line2); background: var(--p3); }
+.det.on { border-color: rgba(255, 106, 26, .5); background: linear-gradient(90deg, rgba(255, 106, 26, .09), var(--p2) 65%); }
+.det.on::after { content: ""; position: absolute; right: -1px; top: 12px; bottom: 12px; width: 2px; background: var(--acc); box-shadow: 0 0 10px var(--acc); }
+.det.rise { animation: rv .5s var(--ease) both; }
+.det.shift { animation: shift .55s var(--ease) both; }
+@keyframes shift { from { transform: translateY(-44px); } }
+.det.arrive { animation: arrive .7s var(--ease) both; }
+.det.arrive::before { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255, 106, 26, .4), transparent); transform: translateX(-100%); animation: sweepx 1.2s var(--ease) .25s forwards; }
+@keyframes arrive { from { opacity: 0; transform: translateX(-30px); filter: brightness(2.4); } }
+@keyframes sweepx { to { transform: translateX(100%); } }
+.det .edge { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--ink4); }
+.det.crit .edge { background: repeating-linear-gradient(-45deg, var(--acc) 0 4px, #1c0d04 4px 8px); background-size: 100% 11.31px; animation: hazard 1s linear infinite; }
+@keyframes hazard { to { background-position: 0 11.31px; } }
+.det.high .edge { background: var(--acc); }
+.det.med .edge { background: var(--ink2); }
+.det.closed { opacity: .5; }
+.det.closed h4 { text-decoration: line-through; text-decoration-color: var(--ink3); }
+.d1 { display: flex; align-items: center; gap: 7px; font: 500 10.5px var(--mono); color: var(--ink3); }
+.sev { font: 700 9.5px var(--mono); letter-spacing: .1em; padding: 2px 5px; border-radius: 2px; border: 1px solid var(--line2); }
+.sev.crit { background: var(--acc); color: #1a0900; border-color: var(--acc); }
+.sev.high { color: var(--acc); border-color: rgba(255, 106, 26, .55); }
+.sev.med { color: var(--ink); }
+.sev.low { color: var(--ink3); }
+.newtag { font: 700 9px var(--mono); letter-spacing: .1em; color: #fff; background: rgba(255, 255, 255, .12); padding: 1px 4px; border-radius: 2px; animation: blink 1.2s steps(2) infinite; }
+.score { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--ink); }
+.score i { width: 34px; height: 3px; background: var(--p4); position: relative; }
+.score i::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--w); background: var(--acc); }
+.det h4 { font: 600 14px var(--ui); margin: 6px 0 1px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.det .who { font: 400 11px var(--mono); color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.det .take { color: var(--ink3); font-size: 12px; line-height: 1.4; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.d3 { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.ago { font: 500 10.5px var(--mono); color: var(--ink3); }
+.spark { margin-left: auto; width: 70px; height: 18px; }
+.spark path { fill: none; stroke: var(--ink3); stroke-width: 1.2; }
+.det.crit .spark path, .det.high .spark path { stroke: var(--acc); }
+.stat { font: 600 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 3px 6px; border-radius: 2px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.stat::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.stat.open { color: var(--acc); background: var(--accd); }
+.stat.open::before { animation: blink 1s steps(2) infinite; }
+.stat.investigating { color: var(--acc2); background: rgba(255, 145, 80, .08); }
+.stat.watching, .stat.escalated { color: var(--ink2); background: rgba(255, 255, 255, .05); }
+.stat.contained { color: var(--steel); background: rgba(195, 204, 214, .08); }
+.stat.contained::before { border-radius: 0; }
+.stat.closed { color: var(--ink3); background: rgba(255, 255, 255, .04); }
+.empty { color: var(--ink3); font: 500 11.5px var(--mono); text-align: center; padding: 40px 10px; }
+
+/* ---------- reader ---------- */
+.rtop { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.crumb { font: 500 11px var(--mono); color: var(--ink3); letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.crumb b { color: var(--acc); font-weight: 600; }
+#rscroll { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px 30px; position: relative; }
+.rv { animation: rv .6s var(--ease) both; }
+.rhead h1 { font: 700 26px/1.15 var(--disp); letter-spacing: .01em; margin: 10px 0 8px; text-wrap: balance; }
+.rmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font: 400 11.5px var(--mono); color: var(--ink3); }
+.rmeta b { color: var(--ink); font-weight: 500; }
+.avs { display: flex; margin-left: auto; padding-left: 4px; }
+.av { width: 22px; height: 22px; border-radius: 2px; font: 600 9px var(--mono); display: grid; place-items: center; background: var(--p4); border: 1px solid var(--line2); color: var(--ink2); margin-left: -4px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 16px; }
+.tile { position: relative; padding: 10px 12px; border: 1px solid var(--line); background: var(--p2); border-radius: 3px; overflow: hidden; }
+.tile .cap { padding: 0; font-size: 9.5px; }
+.tile b { display: block; font: 600 25px/1.1 var(--disp); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.tile small { display: block; color: var(--ink3); font: 400 10.5px var(--mono); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile.acc b { color: var(--acc); text-shadow: 0 0 18px rgba(255, 106, 26, .35); }
+.tile.down b { color: var(--steel); }
+.tile .gauge { position: absolute; right: 8px; bottom: 9px; width: 36px; height: 36px; }
+.gauge circle { fill: none; stroke-width: 3; transform: rotate(135deg); transform-origin: 20px 20px; }
+.gauge .gb { stroke: var(--p4); stroke-dasharray: 75 100; }
+.gauge .gf { stroke: var(--acc); animation: gauge 1.3s var(--ease) .3s both; filter: drop-shadow(0 0 3px var(--acc)); }
+@keyframes gauge { from { stroke-dasharray: 0 100; } }
+.box { position: relative; margin-top: 12px; padding: 14px 16px 16px; border: 1px solid var(--line); background: rgba(22, 24, 27, .82); border-radius: 3px; }
+.box.hud::before { --s: 8px; opacity: .5; }
+.bh { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; min-width: 0; }
+.bh h3 { font: 600 11.5px var(--disp); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
+.bh .note { font: 500 10.5px var(--mono); color: var(--ink3); white-space: nowrap; }
+.bh .note.hot { color: var(--acc); }
+.bh .bi { color: var(--acc); }
+.bh .bi svg { width: 15px; height: 15px; }
+
+.chain { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.chain .rail { position: absolute; left: calc(100% / 12); right: calc(100% / 12); top: 13px; height: 2px; background: var(--p4); }
+.chain .rail i { position: absolute; left: 0; top: 0; bottom: 0; width: var(--w); background: linear-gradient(90deg, rgba(255, 106, 26, .35), var(--acc)); box-shadow: 0 0 10px rgba(255, 106, 26, .6); transform-origin: left; animation: grow 1.3s var(--ease) .3s both; }
+.chain.halted .rail i { background: linear-gradient(90deg, rgba(195, 204, 214, .3), var(--steel)); box-shadow: none; }
+@keyframes grow { from { transform: scaleX(0); } }
+.stg { position: relative; z-index: 1; text-align: center; min-width: 0; }
+.stg .node { width: 26px; height: 26px; margin: 1px auto 0; transform: rotate(45deg); border: 1px solid var(--line2); background: var(--p1); display: grid; place-items: center; animation: popd .5s var(--ease) var(--dl) both; }
+@keyframes popd { from { opacity: 0; transform: rotate(45deg) scale(.3); } }
+.stg .node span { transform: rotate(-45deg); font: 600 9.5px var(--mono); color: var(--ink3); }
+.stg.seen .node { border-color: var(--acc); background: #2a1307; }
+.stg.seen .node span { color: var(--acc); }
+.stg.cur .node { background: var(--acc); border-color: var(--acc); animation: popd .5s var(--ease) var(--dl) both, pulse 1.7s ease-out calc(var(--dl) + .6s) infinite; }
+.stg.cur .node span { color: #1a0900; }
+.stg.halt .node { background: var(--steel); border-color: var(--steel); }
+.stg.halt .node span { color: #111; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 106, 26, .6); } 100% { box-shadow: 0 0 0 12px rgba(255, 106, 26, 0); } }
+.stg b { display: block; font: 600 11px/1.2 var(--ui); margin-top: 11px; color: var(--ink3); }
+.stg.seen b, .stg.cur b, .stg.halt b { color: var(--ink); }
+.stg small { display: block; font: 400 10px/1.3 var(--mono); color: var(--ink3); margin-top: 3px; padding: 0 2px; overflow-wrap: anywhere; }
+.stg.seen small, .stg.cur small { color: var(--acc2); }
+.stg.halt small { color: var(--steel); }
+
+.chart svg { width: 100%; height: auto; overflow: visible; }
+.chart .bar { fill: var(--ink4); transform-box: fill-box; transform-origin: bottom; animation: barup .6s var(--ease) both; transition: opacity .15s; }
+.chart .bar.hi { fill: var(--acc); }
+.chart .bar.dim { opacity: .3; }
+@keyframes barup { from { transform: scaleY(0); } }
+.chart .grid line { stroke: var(--line); }
+.chart text { font: 500 10px var(--mono); fill: var(--ink3); }
+.chart .thr { stroke: var(--acc); stroke-dasharray: 3 3; opacity: .55; }
+.chart .thrt { fill: var(--acc); opacity: .8; }
+.chart .mark line { stroke: var(--ink2); stroke-dasharray: 2 3; }
+.chart .mark text { fill: var(--ink2); }
+.chart .xh line { stroke: var(--ink); opacity: .5; }
+.chart .xh text { fill: var(--ink); font-weight: 600; }
+
+.verdict { font-size: 14px; line-height: 1.6; color: var(--ink); min-height: 4.8em; }
+.typing::after { content: ""; display: inline-block; width: 7px; height: 14px; margin-left: 2px; vertical-align: -2px; background: var(--acc); animation: blink .7s steps(2) infinite; }
+.typing.done::after { display: none; }
+.conf { display: flex; align-items: center; gap: 10px; margin: 12px 0 10px; font: 500 11px var(--mono); color: var(--ink3); }
+.conf b { color: var(--ink); font-weight: 600; }
+.meter { flex: 1; height: 5px; background: var(--p4); position: relative; }
+.meter i { position: absolute; left: 0; top: 0; bottom: 0; background: repeating-linear-gradient(90deg, var(--acc) 0 6px, transparent 6px 8px); transform-origin: left; animation: grow 1.1s var(--ease) .4s both; }
+.log { font: 400 11.5px/1.5 var(--mono); color: var(--ink2); padding: 6px 10px; border-left: 2px solid var(--line2); background: rgba(0, 0, 0, .28); margin-top: 4px; overflow-wrap: anywhere; animation: rv .5s var(--ease) both; }
+.log em { font-style: normal; color: var(--acc); }
+.log.new { border-left-color: var(--acc); }
+
+.lgd { display: flex; gap: 10px; font: 500 10px var(--mono); color: var(--ink3); }
+.lgd span { display: inline-flex; align-items: center; gap: 4px; }
+.lgd i { width: 8px; height: 8px; background: var(--p3); border: 1px solid var(--line2); }
+.lgd i.hit { background: var(--acc); border-color: var(--acc); }
+.lgd i.touch { background: #2a1307; border-color: rgba(255, 106, 26, .6); }
+.lgd i.iso { background: rgba(195, 204, 214, .2); border-color: var(--steel); }
+#hex svg { width: 100%; height: auto; overflow: visible; }
+.hx polygon { fill: var(--p3); stroke: var(--line2); stroke-width: 1; transition: stroke .15s; }
+.hx { transform-box: fill-box; transform-origin: center; animation: pop .45s var(--ease) both; }
+.hx:hover polygon { stroke: var(--ink); }
+.hx.touch polygon { fill: #2a1307; stroke: rgba(255, 106, 26, .65); }
+.hx.hit polygon { fill: var(--acc); stroke: var(--acc2); }
+.hx.hit { animation: pop .45s var(--ease) both, hexp 1.8s ease-in-out 1s infinite; }
+@keyframes hexp { 50% { opacity: .5; } }
+.hx.iso polygon { fill: rgba(195, 204, 214, .16); stroke: var(--steel); }
+.fence { fill: none; stroke: var(--steel); stroke-dasharray: 3 3; transform-box: fill-box; transform-origin: center; animation: spin 7s linear infinite; }
+.hchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.hc { font: 500 11px var(--mono); padding: 3px 8px; border: 1px solid var(--line2); border-radius: 2px; color: var(--ink2); }
+.hc.hit { color: var(--acc); border-color: rgba(255, 106, 26, .55); background: var(--accd); }
+.hc.touch { color: var(--acc2); }
+.hc.iso { color: var(--steel); border-color: rgba(195, 204, 214, .4); border-style: dashed; }
+
+.ioc { width: 100%; border-collapse: collapse; font: 400 11.5px var(--mono); }
+.ioc th { text-align: left; font: 600 9.5px var(--disp); letter-spacing: .14em; color: var(--ink3); text-transform: uppercase; padding: 0 10px 7px 0; border-bottom: 1px solid var(--line); }
+.ioc td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); color: var(--ink2); white-space: nowrap; }
+.ioc tr { animation: rv .5s var(--ease) both; }
+.ioc td.v { color: var(--ink); max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.vd { font: 600 9.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.vd.mal { color: var(--acc); } .vd.sus { color: var(--acc2); } .vd.unk { color: var(--ink3); } .vd.blk { color: var(--steel); }
+.cp { width: 24px; height: 24px; display: grid; place-items: center; color: var(--ink3); border: 1px solid transparent; border-radius: 2px; transition: color .2s, border-color .2s; }
+.cp:hover { color: var(--acc); border-color: var(--line2); }
+.cp svg { width: 12px; height: 12px; }
+
+.tl { position: relative; padding-left: 18px; }
+.tl::before { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 1px; background: var(--line2); }
+.te { position: relative; display: grid; grid-template-columns: 46px 1fr; gap: 8px; padding: 5px 0; font-size: 12.5px; color: var(--ink2); animation: rv .5s var(--ease) both; }
+.te::before { content: ""; position: absolute; left: -17px; top: 10px; width: 7px; height: 7px; background: var(--p1); border: 1px solid var(--ink3); transform: rotate(45deg); }
+.te time { font: 500 10.5px var(--mono); color: var(--ink3); padding-top: 2px; }
+.te.acc::before { background: var(--acc); border-color: var(--acc); }
+.te.acc span { color: var(--ink); }
+.te.w::before { border-color: var(--acc); }
+.te.w b { color: var(--acc); font-weight: 600; }
+.te.you::before { background: var(--steel); border-color: var(--steel); }
+.te.you span { color: var(--steel); }
+
+/* re-render after an action: no replayed entrances */
+#rscroll.calm .rv, #rscroll.calm .log, #rscroll.calm tr, #rscroll.calm .te, #rscroll.calm .bar, #rscroll.calm .rail i, #rscroll.calm .meter i, #rscroll.calm .gf, #rscroll.calm .hx { animation: none; }
+#rscroll.calm .stg .node { animation: none; }
+#rscroll.calm .stg.cur .node { animation: pulse 1.7s ease-out infinite; }
+#rscroll.calm .hx.hit { animation: hexp 1.8s ease-in-out infinite; }
+#rscroll.calm .te.fresh, #rscroll.calm .log.new { animation: rv .55s var(--ease) both; }
+
+#scan { position: absolute; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; opacity: 0; transition: opacity .3s; }
+#scan.on { opacity: 1; }
+#scan::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(255, 106, 26, .05) 1px, transparent 1px) 0 0 / 100% 18px; }
+#scan .beam { position: absolute; left: 0; right: 0; top: -140px; height: 140px; background: linear-gradient(180deg, transparent, rgba(255, 106, 26, .1) 75%, rgba(255, 106, 26, .55) 98%, #fff); }
+#scan.on .beam { animation: beam 2.2s var(--snap) both; }
+@keyframes beam { to { transform: translateY(calc(100vh + 140px)); } }
+#scan .lbl { position: absolute; right: 16px; top: 60px; font: 600 10.5px var(--mono); letter-spacing: .14em; color: var(--acc); background: rgba(8, 9, 10, .85); border: 1px solid rgba(255, 106, 26, .4); padding: 4px 8px; }
+#stamp { position: absolute; left: 50%; top: 42%; z-index: 7; pointer-events: none; opacity: 0; padding: 16px 30px; text-align: center; background: rgba(8, 9, 10, .88); border: 1px solid rgba(195, 204, 214, .45); backdrop-filter: blur(4px); transform: translate(-50%, -50%); }
+#stamp::before { --c: var(--steel); --s: 14px; opacity: 1; }
+#stamp b { display: block; font: 700 26px var(--disp); letter-spacing: .3em; color: var(--steel); }
+#stamp small { display: block; font: 500 10.5px var(--mono); letter-spacing: .08em; color: var(--ink3); margin-top: 6px; }
+#stamp.on { animation: stamp 2s var(--snap) both; }
+@keyframes stamp { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1.5); letter-spacing: .6em; } 16% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(.97); } }
+
+/* ---------- actions ---------- */
+.ascroll { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 12px; }
+.sugs { padding: 0 12px; display: flex; flex-direction: column; gap: 6px; }
+.sug { position: relative; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-left: 2px solid var(--acc); background: var(--p2); border-radius: 3px; overflow: hidden; animation: rv .5s var(--ease) both; transition: border-color .2s, background .2s, opacity .3s; }
+.sug:hover { background: var(--p3); border-color: var(--line2); border-left-color: var(--acc); }
+.sug b { position: relative; z-index: 1; display: block; font-weight: 600; font-size: 13px; }
+.sug small { position: relative; z-index: 1; display: block; color: var(--ink3); font-size: 11.5px; margin-top: 2px; }
+.sug .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, rgba(255, 106, 26, .06), rgba(255, 106, 26, .24)); }
+.sug.run .fill { animation: fillx 1.6s var(--snap) forwards; }
+@keyframes fillx { to { width: 100%; } }
+.sug.done { border-left-color: var(--steel); opacity: .65; }
+.sug.done b::after { content: "DONE"; margin-left: 8px; font: 600 9px var(--mono); letter-spacing: .12em; color: var(--steel); }
+.btns { padding: 0 12px; display: flex; flex-direction: column; gap: 3px; }
+.ab { position: relative; overflow: hidden; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid transparent; border-radius: 3px; color: var(--ink2); font-weight: 500; text-align: left; transition: color .2s, background .2s, border-color .2s, transform .1s; }
+.ab:hover { color: var(--ink); background: var(--p3); border-color: var(--line); }
+.ab:active { transform: scale(.98); }
+.ab .ic { width: 26px; height: 26px; display: grid; place-items: center; border: 1px solid var(--line2); border-radius: 2px; flex: none; }
+.ab .ic svg { width: 14px; height: 14px; }
+.ab kbd { margin-left: auto; font: 500 10px var(--mono); color: var(--ink3); border: 1px solid var(--line2); padding: 1px 5px; border-radius: 2px; }
+.ab.primary { background: var(--acc); color: #170800; border-color: var(--acc); box-shadow: 0 8px 22px -10px rgba(255, 106, 26, .8); font-weight: 600; }
+.ab.primary .ic { border-color: rgba(0, 0, 0, .25); }
+.ab.primary kbd { color: #170800; border-color: rgba(0, 0, 0, .3); }
+.ab.primary:hover { background: var(--acc2); color: #170800; }
+.ab.state { background: rgba(195, 204, 214, .06); color: var(--steel); border-color: rgba(195, 204, 214, .2); box-shadow: none; }
+.ab.state .ic { border-color: rgba(195, 204, 214, .3); }
+.ab.state kbd { color: var(--steel); border-color: rgba(195, 204, 214, .3); }
+.rip { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: rgba(255, 106, 26, .55); transform: translate(-50%, -50%) scale(0); animation: rip .6s ease-out forwards; pointer-events: none; }
+.ab.primary .rip { background: rgba(255, 255, 255, .6); }
+@keyframes rip { to { transform: translate(-50%, -50%) scale(28); opacity: 0; } }
+#journal { padding: 0 12px; display: flex; flex-direction: column; gap: 6px; }
+.job { padding: 8px 10px; border: 1px solid var(--line); background: var(--p2); border-radius: 3px; animation: rv .4s var(--ease) both; }
+.job b { display: block; font-size: 12px; font-weight: 500; line-height: 1.35; }
+.job .jm { display: flex; justify-content: space-between; gap: 8px; font: 500 10px var(--mono); color: var(--ink3); margin-top: 4px; }
+.job.cur { border-color: rgba(255, 106, 26, .35); }
+.job.cur .jm span:first-child { color: var(--acc); }
+.job .bar { margin-top: 7px; }
+.job.done { opacity: .6; }
+.job.done b { color: var(--ink2); }
+
+/* ---------- palette, toast ---------- */
+#scrim { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .6); backdrop-filter: blur(3px); display: grid; place-items: start center; padding-top: 14vh; opacity: 0; pointer-events: none; transition: opacity .2s; }
+#scrim.on { opacity: 1; pointer-events: auto; }
+.pal { position: relative; width: 540px; border: 1px solid var(--line2); background: var(--p1); border-radius: 4px; transform: translateY(-10px) scale(.98); transition: transform .35s var(--ease); box-shadow: 0 30px 80px rgba(0, 0, 0, .75); }
+#scrim.on .pal { transform: none; }
+.pal input { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 15px 16px; color: var(--ink); font: 500 14px var(--ui); outline: none; }
+.pal input::placeholder { color: var(--ink3); }
+#pList { max-height: 330px; overflow: auto; padding: 6px; }
+.po { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 3px; color: var(--ink2); cursor: pointer; }
+.po svg { width: 15px; height: 15px; flex: none; }
+.po.sel { background: var(--accd); color: var(--ink); box-shadow: inset 2px 0 0 var(--acc); }
+.po small { margin-left: auto; font: 500 10.5px var(--mono); color: var(--ink3); }
+#toast { position: fixed; left: 50%; bottom: 22px; z-index: 60; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; padding: 10px 14px; display: flex; gap: 10px; align-items: center; background: var(--p3); border: 1px solid var(--line2); border-left: 2px solid var(--acc); border-radius: 3px; font-size: 12.5px; box-shadow: 0 20px 40px rgba(0, 0, 0, .6); transition: opacity .35s var(--ease), transform .35s var(--ease); }
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+#toast .tk { font: 600 10px var(--mono); letter-spacing: .12em; color: var(--acc); }
+
+html.still *, html.still *::before, html.still *::after { animation-duration: 0s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; }
+
+@media (max-width: 1360px) {
+  .app { grid-template-columns: 208px 318px minmax(0, 1fr) 250px; }
+  .tiles { grid-template-columns: repeat(2, 1fr); }
+  .rhead h1 { font-size: 23px; }
+  .stg b { font-size: 10.5px; }
+  .srow { gap: 8px; padding: 7px 14px; }
+  .srow > svg { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="col hud" id="left">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path class="lg1" pathLength="1" d="M16 2l12 7v14l-12 7L4 23V9z" fill="none" stroke="#ff6a1a" stroke-width="1.5"/><path class="lg2" d="M16 9l7 7-7 7-7-7z" fill="rgba(255,106,26,.15)" stroke="#ff6a1a"/><circle cx="16" cy="16" r="2" fill="#fff"/></svg>
+      <div><b>Watchpost</b><small>Halden Freight · SOC</small></div>
+    </div>
+    <div class="clock"><span class="ld"></span><span id="clock">20:54:12</span><em>UTC</em><span class="sp"></span><em>LIVE</em></div>
+    <div class="menu" id="menu"><span class="mbar" id="mbar"></span></div>
+    <div class="cap">Settings</div>
+    <div class="srow" id="sAuto"></div>
+    <div class="srow" id="sMotion"></div>
+    <div class="srow" id="sSens"></div>
+    <div class="srow" id="sRet"></div>
+    <div class="agent" id="agent">
+      <div class="top">
+        <div class="radar" id="radar"><span class="sweep"></span></div>
+        <div style="min-width:0">
+          <div class="who"><b>Warden</b><span class="chip" id="aChip">HUNTING</span></div>
+          <div class="task" id="aTask">Starting up</div>
+        </div>
+      </div>
+      <div class="bar"><i id="aBar"></i></div>
+      <div class="meta"><span><b>1,284</b> hosts</span><span><b>3</b> sensors</span></div>
+    </div>
+  </nav>
+
+  <section class="col hud">
+    <div class="chead"><h2>Detections</h2><span class="n" id="listCount"></span><span class="sp"></span><button class="ib" id="palBtn" title="Command palette (Ctrl K)"></button></div>
+    <div class="seg" id="seg"><span class="knob" id="knob"></span><button class="on" data-f="open">Open</button><button data-f="mine">Mine</button><button data-f="closed">Closed</button><button data-f="all">All</button></div>
+    <div class="list" id="list"></div>
+  </section>
+
+  <main class="col hud">
+    <div class="rtop"><span class="crumb" id="crumb"></span><span class="sp"></span><button class="ib" id="prevBtn" title="Previous (K)"></button><button class="ib" id="nextBtn" title="Next (J)"></button></div>
+    <div id="rscroll"></div>
+    <div id="scan"><span class="beam"></span><span class="lbl">RE-HUNTING · 1,284 HOSTS</span></div>
+    <div id="stamp" class="hud"><b>CLOSED</b><small></small></div>
+  </main>
+
+  <aside class="col hud">
+    <div class="chead"><h2>Actions</h2></div>
+    <div class="ascroll">
+      <div class="cap" style="padding-top:2px">Warden suggests</div>
+      <div class="sugs" id="sugs"></div>
+      <div class="cap">Do it yourself</div>
+      <div class="btns" id="btns"></div>
+      <div class="cap">Warden's log</div>
+      <div id="journal"></div>
+    </div>
+  </aside>
+</div>
+
+<div id="scrim"><div class="pal hud"><input id="pIn" placeholder="Jump to a detection or run an action..." autocomplete="off"><div id="pList"></div></div></div>
+<div id="toast"><span class="tk" id="toastK">WARDEN</span><span id="toastT"></span></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const ICONS = {
+  alert: 'M12 3.5 21.5 20h-19z M12 10v4.5 M12 17.5v.01',
+  crosshair: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16 M12 2v4 M12 18v4 M2 12h4 M18 12h4',
+  server: 'M4 4h16v6H4z M4 14h16v6H4z M8 7h.01 M8 17h.01',
+  book: 'M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z M4 20a2 2 0 0 0 2 2h13v-4',
+  log: 'M4 6h16 M4 12h16 M4 18h10',
+  shield: 'M12 3l8 3v6c0 4.5-3.3 8-8 9c-4.7-1-8-4.5-8-9V6z M9 12l2 2 4-4',
+  userx: 'M9 11a4 4 0 1 0 0-8a4 4 0 0 0 0 8 M2 21c0-4 3-6 7-6s7 2 7 6 M17 8l5 5 M22 8l-5 5',
+  ban: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M5.7 5.7l12.6 12.6',
+  refresh: 'M20 12a8 8 0 1 1-2.4-5.7 M20 4v5h-5',
+  up: 'M12 19V5 M5 12l7-7 7 7',
+  flag: 'M5 21V4 M5 4h12l-2.5 4 2.5 4H5',
+  check: 'M4 4h16v16H4z M8 12l3 3 5-6',
+  copy: 'M9 9h11v11H9z M15 9V4H4v11h5',
+  chevup: 'M6 15l6-6 6 6', chevdown: 'M6 9l6 6 6-6',
+  cmd: 'M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z',
+  radar: 'M12 3a9 9 0 1 0 9 9 M12 7a5 5 0 1 0 5 5 M12 12l7-7',
+  zap: 'M13 2L4 14h7l-1 8 9-12h-7z',
+  wave: 'M3 12h4l3-8 4 16 3-8h4',
+  gauge: 'M12 14l4-4 M4 18a9 9 0 1 1 16 0',
+  clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 7v5l3 2',
+};
+const ico = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[n]}"/></svg>`;
+const T0 = Date.now(), CLOCK0 = (20 * 3600 + 54 * 60 + 12) * 1000;
+const STAGES = ['Initial access', 'Execution', 'Persistence', 'Credentials', 'Lateral movement', 'C2 / exfil'];
+const SEVN = { crit: 'CRIT', high: 'HIGH', med: 'MED', low: 'LOW' };
+const VN = { mal: 'malicious', sus: 'suspicious', unk: 'unknown', blk: 'blocked' };
+
+/* ---------- made-up data ---------- */
+const DETS = [
+  { id: 'd2291', code: 'D-2291', sev: 'crit', score: 94, tech: 'T1003', techName: 'OS credential dumping', title: 'Credential dumping on dc-02', host: 'dc-02', user: 'svc-backup', ago: 9, status: 'investigating', mine: true, people: ['RT', 'MK'],
+    take: 'LSASS memory was read by a renamed ProcDump running as svc-backup. The account then opened SMB sessions to three more hosts.',
+    read: 'svc-backup signed in over VPN from an address it has never used, ran a renamed ProcDump from C:\\PerfLogs and read LSASS memory on dc-02. Nine minutes later the same account opened SMB sessions to three hosts. This looks like hands-on-keyboard credential theft, not the nightly backup job.',
+    conf: 91, hostSub: 'incl. 1 DC', acct: [2, 'svc + admin'], ev: { base: 38, peak: 310, at: 16 },
+    evidence: ['20:31:07 vpn-gw-1 auth ok user=<em>svc-backup</em> src=<em>198.51.100.23</em> geo=NL first_seen=true', '20:38:52 dc-02 proc start <em>C:\\PerfLogs\\pd64.exe</em> -ma lsass.exe parent=cmd.exe', '20:39:10 dc-02 edr lsass_access granted=0x1fffff signer=none', '20:47:31 smb session user=svc-backup dst=<em>fs-01, fin-ws-114, backup-01</em>'],
+    chain: [[1, 'VPN, new source'], [1, 'pd64.exe'], [0, ''], [1, 'LSASS read'], [2, 'SMB to 3 hosts'], [0, '']],
+    hosts: [['dc-02', 'hit'], ['fs-01', 'touch'], ['fin-ws-114', 'touch'], ['backup-01', 'touch']],
+    iocs: [['File', 'pd64.exe  sha256 9f2c41e07ab3d55e1c8a9b0f6e2d7c4a31b8f05e92d6a7c1e4b3f8a0d5c2e41e', 'mal'], ['IP', '198.51.100.23', 'sus'], ['Path', 'C:\\PerfLogs\\pd64.exe', 'mal'], ['Account', 'svc-backup', 'sus']],
+    recs: [['Isolate dc-02', 'Cuts the SMB sessions to 3 hosts', 'isolate'], ['Disable svc-backup', 'Its password hash was likely dumped', 'disable'], ['Block 198.51.100.23', 'The source of the first VPN sign-in', 'block']],
+    timeline: [['-23m', 'VPN sign-in for svc-backup from a new address', ''], ['-15m', 'pd64.exe read LSASS memory on dc-02', 'acc'], ['-15m', '<b>Warden</b> raised D-2291 and linked the VPN sign-in', 'w'], ['-7m', 'SMB sessions from svc-backup to 3 hosts', 'acc'], ['-6m', '<b>Warden</b> raised the score from 72 to 94', 'w'], ['-5m', '<b>Warden</b> pulled 6 hours of EDR history for 4 hosts', 'w']] },
+  { id: 'd2287', code: 'D-2287', sev: 'high', score: 81, tech: 'T1078', techName: 'Valid accounts', title: 'Impossible travel for j.okafor', host: 'm365', user: 'j.okafor', ago: 18, status: 'open', mine: false, people: ['AL'],
+    take: 'Sign-ins from Leeds and São Paulo 9 minutes apart. The second one passed MFA after 6 push prompts in 2 minutes.',
+    read: 'j.okafor signed in from Leeds at 20:27 and from São Paulo at 20:36. The second sign-in passed MFA only after six push prompts in two minutes, which looks like MFA fatigue. That session then made an inbox rule that moves any mail with "invoice" in it to RSS Feeds.',
+    conf: 84, hostSub: 'cloud only', acct: [1, 'finance team'], ev: { base: 12, peak: 64, at: 19 },
+    evidence: ['20:27:44 m365 signin ok user=j.okafor geo=GB-Leeds device=known', '20:35:02 m365 mfa push denied x5 user=j.okafor', '20:36:19 m365 signin ok user=<em>j.okafor</em> src=<em>203.0.113.77</em> geo=BR mfa=push(6)', '20:38:40 exo new-inboxrule name=<em>".."</em> moveto="RSS Feeds" match="invoice"'],
+    chain: [[1, 'MFA push fatigue'], [0, ''], [2, 'Inbox rule'], [0, ''], [0, ''], [0, '']],
+    hosts: [['m365', 'hit'], ['vpn-gw-1', 'touch']],
+    iocs: [['IP', '203.0.113.77', 'mal'], ['Rule', '".." moves "invoice" mail to RSS Feeds', 'mal'], ['Device', 'unknown Chrome on Windows', 'unk']],
+    recs: [['Disable j.okafor', 'Signs out every session and asks for a new MFA', 'disable'], ['Block 203.0.113.77', 'The São Paulo source', 'block'], ['Remove the inbox rule', 'Moves the hidden mail back to the inbox', 'generic']],
+    timeline: [['-27m', 'Sign-in from Leeds on a known device', ''], ['-19m', '5 MFA pushes denied in 2 minutes', 'acc'], ['-18m', 'Sign-in from São Paulo passed MFA on the 6th push', 'acc'], ['-18m', '<b>Warden</b> raised D-2287 for impossible travel', 'w'], ['-16m', 'New inbox rule hides "invoice" mail', 'acc'], ['-15m', '<b>Warden</b> checked 30 days of sign-ins: São Paulo never seen', 'w']] },
+  { id: 'd2284', code: 'D-2284', sev: 'high', score: 76, tech: 'T1071', techName: 'Application layer protocol', title: 'Beaconing from fin-ws-114', host: 'fin-ws-114', user: 'r.thakur', ago: 41, status: 'investigating', mine: true, people: ['RT'],
+    take: 'HTTPS calls to 203.0.113.48 every 60 s with 2% jitter, from a process that starts at logon.',
+    read: 'fin-ws-114 calls 203.0.113.48 over HTTPS every 60 seconds with about 2% jitter, even when nobody is using it. The caller is named OneDriveSync.exe, but it runs from AppData\\Roaming instead of Program Files and is not signed. A Run key starts it at logon.',
+    conf: 79, hostSub: 'finance laptop', acct: [1, 'r.thakur'], ev: { base: 6, peak: 21, at: 44 },
+    evidence: ['20:12:00 fin-ws-114 conn dst=<em>203.0.113.48</em>:443 bytes=1.2k proc=<em>OneDriveSync.exe</em>', '20:13:01 fin-ws-114 conn dst=203.0.113.48:443 bytes=1.2k gap=60.9s', '20:13:58 fin-ws-114 conn dst=203.0.113.48:443 bytes=1.1k gap=57.1s', 'reg HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run "OneDrive Sync" = <em>%APPDATA%\\OneDriveSync.exe</em>'],
+    chain: [[0, ''], [1, 'Fake OneDrive'], [1, 'Run key'], [0, ''], [0, ''], [2, '60 s beacon']],
+    hosts: [['fin-ws-114', 'hit']],
+    iocs: [['IP', '203.0.113.48', 'mal'], ['File', 'OneDriveSync.exe  sha256 3be0a91dc47e2f5b80d6a13c9e7f24b5d0e8c1a7f3b96d42e05c8a1b7d3f9e60', 'mal'], ['Registry', 'HKCU Run "OneDrive Sync"', 'sus']],
+    recs: [['Isolate fin-ws-114', 'Stops the beacon. The user keeps mail on mobile.', 'isolate'], ['Block 203.0.113.48', 'At the proxy and the firewall', 'block'], ['Collect a memory image', 'Before isolation ends the live session', 'generic']],
+    timeline: [['-44m', 'First call to 203.0.113.48 after logon', 'acc'], ['-41m', '<b>Warden</b> found a 60 s rhythm and raised D-2284', 'w'], ['-38m', '<b>Warden</b> found the Run key and the unsigned binary', 'w'], ['-20m', 'Rania T. took the detection', '']] },
+  { id: 'd2279', code: 'D-2279', sev: 'med', score: 58, tech: 'T1053', techName: 'Scheduled task', title: 'New scheduled task on build-07', host: 'build-07', user: 'ci-runner', ago: 72, status: 'watching', mine: false, people: ['MK'],
+    take: 'A task named UpdaterSvc runs an encoded PowerShell line every hour. No change ticket mentions it.',
+    read: 'A scheduled task named UpdaterSvc appeared on build-07 at 19:42 and runs an encoded PowerShell line every hour. Decoded, it checks a package mirror and writes a version file, which could be a lazy build script. No change ticket mentions it, so Warden is watching it before it raises the score.',
+    conf: 62, hostSub: 'CI build agent', acct: [1, 'ci-runner'], ev: { base: 9, peak: 24, at: 62 },
+    evidence: ['19:42:18 build-07 schtasks /create /tn <em>UpdaterSvc</em> /sc hourly user=ci-runner', '19:42:18 build-07 cmd powershell <em>-enc SQBFAFgAIAAoAE4AZQB3AC0ATwBiAGoA...</em>', '20:42:00 build-07 task UpdaterSvc ran exit=0 duration=3.1s'],
+    chain: [[0, ''], [1, 'Encoded PowerShell'], [2, 'UpdaterSvc task'], [0, ''], [0, ''], [0, '']],
+    hosts: [['build-07', 'hit']],
+    iocs: [['Task', 'UpdaterSvc, hourly', 'sus'], ['Command', 'powershell -enc SQBFAFgAIAAoAE4AZQB3AC0ATwBiAGoA...', 'sus']],
+    recs: [['Ask the build team', 'Posts the task details in #build-infra', 'generic'], ['Isolate build-07', 'Pauses 3 CI pipelines', 'isolate']],
+    timeline: [['-72m', 'UpdaterSvc created by ci-runner', 'acc'], ['-71m', '<b>Warden</b> decoded the PowerShell line', 'w'], ['-12m', 'UpdaterSvc ran again, exit 0', '']] },
+  { id: 'd2270', code: 'D-2270', sev: 'low', score: 32, tech: 'T1486', techName: 'Data encrypted for impact', title: 'Mass file rename on files-01', host: 'files-01', user: 'svc-archive', ago: 128, status: 'closed', fp: true, mine: false, people: ['AL'],
+    take: 'Warden matched it to the weekly archive job. 18,000 files got a .zst extension in 6 minutes.',
+    read: 'This matched the weekly archive job exactly: same account, same share, same .zst extension and the same 6 minute window as the last 12 Sundays. Warden closed it as a false positive and added the job to the allow list.',
+    conf: 96, hostSub: 'file server', acct: [1, 'svc-archive'], ev: { base: 20, peak: 90, at: 0 },
+    evidence: ['18:46:02 files-01 rename x18,204 ext=.zst user=<em>svc-archive</em>', 'match job=weekly-archive runs=12 window=6m'],
+    chain: [[0, ''], [1, 'Archive job'], [0, ''], [0, ''], [0, ''], [0, '']],
+    hosts: [['files-01', 'touch']],
+    iocs: [['Account', 'svc-archive', 'unk']],
+    recs: [],
+    timeline: [['-128m', '18,204 files renamed on files-01', 'acc'], ['-127m', '<b>Warden</b> matched the weekly archive job', 'w'], ['-126m', '<b>Warden</b> closed it as a false positive', 'w']] },
+];
+const PENDING = {
+  d2296: { id: 'd2296', code: 'D-2296', sev: 'crit', score: 88, tech: 'T1566', techName: 'Phishing', title: 'Phishing payload ran on mkt-ws-031', host: 'mkt-ws-031', user: 'l.moreau', ago: 0, status: 'open', mine: false, people: [],
+    take: 'An Excel attachment from a lookalike supplier domain started PowerShell, which downloaded a second stage.',
+    read: 'l.moreau opened Q4_rates.xlsm from ha1den-supply.example, a lookalike of a real supplier. The macro started PowerShell, which downloaded s2.bin and ran it from Temp. The same email reached 14 other inboxes, and nobody else has opened it yet.',
+    conf: 88, hostSub: 'marketing laptop', acct: [1, 'l.moreau'], ev: { base: 10, peak: 140, at: 3 },
+    evidence: ['20:55:41 mail-gw deliver from=<em>rates@ha1den-supply.example</em> to=15 attach=<em>Q4_rates.xlsm</em>', '20:57:03 mkt-ws-031 excel.exe -> <em>powershell.exe</em> -nop -w hidden', '20:57:05 mkt-ws-031 http get <em>hxxps://ha1den-supply.example/s2.bin</em> 412k'],
+    chain: [[1, 'Excel attachment'], [2, 'PowerShell stage 2'], [0, ''], [0, ''], [0, ''], [0, '']],
+    hosts: [['mkt-ws-031', 'hit'], ['mail-gw', 'touch']],
+    iocs: [['Domain', 'ha1den-supply.example', 'mal'], ['File', 'Q4_rates.xlsm', 'mal'], ['URL', 'hxxps://ha1den-supply.example/s2.bin', 'mal']],
+    recs: [['Isolate mkt-ws-031', 'The second stage ran 2 minutes ago', 'isolate'], ['Purge the email', 'Removes it from 14 other inboxes', 'generic'], ['Block ha1den-supply.example', 'At the mail and web gateways', 'block']],
+    timeline: [['-3m', 'Email from a lookalike supplier reached 15 inboxes', ''], ['-1m', 'Excel macro started PowerShell on mkt-ws-031', 'acc'], ['now', '<b>Warden</b> raised D-2296 from the EDR sweep', 'w']] },
+  d2297: { id: 'd2297', code: 'D-2297', sev: 'med', score: 49, tech: 'T1046', techName: 'Network service discovery', title: 'Port scan from guest Wi-Fi', host: 'guest-ap-2', user: 'unknown device', ago: 0, status: 'open', mine: false, people: [],
+    take: 'A guest device probed 412 internal ports in 3 minutes. The guest VLAN should not reach them.',
+    read: 'A device on guest Wi-Fi probed 412 ports on 9 internal hosts in three minutes. It should not reach them at all: a firewall rule from last week opened the guest VLAN to the server range. Nothing answered with a login, so this is a scan, not an intrusion yet.',
+    conf: 74, hostSub: '9 probed, 0 logins', acct: [0, 'none'], ev: { base: 4, peak: 96, at: 3 },
+    evidence: ['21:01:12 fw allow src=<em>10.80.4.37</em> (guest) dst=10.20.0.0/24 rule=<em>tmp-guest-print</em>', '21:01:12 ids portscan src=10.80.4.37 ports=412 hosts=9 window=3m'],
+    chain: [[1, 'Guest Wi-Fi'], [0, ''], [0, ''], [0, ''], [2, 'Port scan'], [0, '']],
+    hosts: [['guest-ap-2', 'hit'], ['fs-01', 'touch'], ['dc-02', 'touch']],
+    iocs: [['IP', '10.80.4.37 (guest)', 'sus'], ['MAC', '3c:22:fb:91:0e:4a', 'unk'], ['Rule', 'tmp-guest-print', 'sus']],
+    recs: [['Kick the device off guest Wi-Fi', 'MAC 3c:22:fb:91:0e:4a', 'isolate'], ['Close the tmp-guest-print rule', 'Guest should reach the internet only', 'generic']],
+    timeline: [['-3m', 'Guest device started probing the server range', 'acc'], ['now', '<b>Warden</b> raised D-2297 and found the open rule', 'w']] },
+};
+const QUEUE = [
+  { label: 'Sweeping EDR telemetry on 1,284 hosts', dur: 9000, target: 'd2296' },
+  { label: 'Checking sign-ins for MFA fatigue', dur: 5000 },
+  { label: 'Scanning guest VLAN flows', dur: 8000, target: 'd2297' },
+];
+const IDLE = ['Re-scoring open detections', 'Matching new hashes against the blocklist', 'Checking DNS for lookalike domains', 'Reviewing admin sign-ins from the last hour'];
+const BTN = [['isolate', 'Isolate host', 'I', 'shield', 'Isolated'], ['disable', 'Disable account', 'D', 'userx', 'Disabled'], ['block', 'Block indicators', 'B', 'ban', 'Blocked'], ['hunt', 'Re-hunt', 'H', 'refresh'], ['escalate', 'Escalate to IR', 'E', 'up', 'Escalated'], ['fp', 'Mark false positive', 'F', 'flag', 'False positive'], ['close', 'Close detection', 'C', 'check', 'Closed']];
+const MENU = [['det', 'Detections', 'alert', ''], ['hunts', 'Hunts', 'crosshair', '3'], ['assets', 'Assets', 'server', '1,284'], ['plays', 'Playbooks', 'book', '26'], ['log', "Warden's log", 'log', '']];
+
+/* ---------- state ---------- */
+let incs = [], current = null, filter = 'open', scanning = false, typer = null;
+let tasks = QUEUE.map((t) => ({ ...t, t: 0 })), done = [], idleI = 0, jKey = '';
+
+/* ---------- helpers ---------- */
+function rng(seed) { let s = seed % 2147483647 || 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+function hash(str) { let h = 7; for (const c of str) h = (h * 31 + c.charCodeAt(0)) % 2147483647; return h || 1; }
+const byId = (id) => incs.find((d) => d.id === id);
+const still = () => document.documentElement.classList.contains('still');
+const fmtN = (n) => n.toLocaleString('en-US');
+function clockTxt() { const s = Math.floor((CLOCK0 + Date.now() - T0) / 1000) % 86400; return [s / 3600, (s % 3600) / 60, s % 60].map((v) => String(Math.floor(v)).padStart(2, '0')).join(':'); }
+function agoTxt(d) { const m = Math.floor((Date.now() - d.startTs) / 60000); return m < 1 ? 'now' : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; }
+function makeSeries(d) {
+  const r = rng(hash(d.id)), out = [];
+  for (let i = 0; i < 60; i++) {
+    const ago = 59 - i; let v;
+    if (ago < d.ev.at) v = d.ev.base + (d.ev.peak - d.ev.base) * Math.min(1, (d.ev.at - ago) / 2) * (0.72 + r() * 0.38);
+    else v = d.ev.base * (0.6 + r() * 0.7);
+    out.push(Math.max(1, Math.round(v)));
+  }
+  if (d.isolated) for (let k = 0; k < 4; k++) out[59 - k] = Math.max(1, Math.round(d.ev.base * (0.35 + k * 0.1)));
+  return out;
+}
+function prep(d, unread) { Object.assign(d, { startTs: T0 - d.ago * 60000, unread: !!unread, applied: {}, fresh: -1 }); d.series = makeSeries(d); return d; }
+const hitNames = (d) => d.hosts.filter(([, s]) => s === 'hit').map(([n]) => n).join(', ');
+const avs = (p) => p.length ? `<span class="avs">${p.map((x) => `<span class="av">${x}</span>`).join('')}</span>` : '';
+function spark(d) { const s = d.series.slice(-24), mx = Math.max(...s), mn = Math.min(...s); const pts = s.map((v, i) => `${(i / 23 * 70).toFixed(1)},${(16 - (v - mn) / (mx - mn || 1) * 14).toFixed(1)}`); return `<svg class="spark" viewBox="0 0 70 18"><path d="M${pts.join(' L')}"/></svg>`; }
+function addTL(d, html, cls) { d.timeline.push(['now', html, cls]); d.fresh = d.timeline.length - 1; }
+
+/* ---------- inbox ---------- */
+function visible() { return incs.filter((d) => filter === 'all' ? true : filter === 'closed' ? d.status === 'closed' : filter === 'mine' ? d.mine && d.status !== 'closed' : d.status !== 'closed'); }
+function cardHTML(d, cls, delay) {
+  return `<button class="det ${d.sev}${d.status === 'closed' ? ' closed' : ''}${d.id === current ? ' on' : ''} ${cls}" data-id="${d.id}" style="animation-delay:${delay}ms" onclick="select('${d.id}')">
+    <span class="edge"></span>
+    <div class="d1"><span class="sev ${d.sev}">${SEVN[d.sev]}</span><span>${d.tech}</span>${d.unread ? '<span class="newtag">NEW</span>' : ''}<span class="score" style="--w:${d.score}%">${d.score}<i></i></span></div>
+    <h4>${d.title}</h4>
+    <div class="who">${d.host} · ${d.user}</div>
+    <p class="take">${d.take}</p>
+    <div class="d3"><span class="stat ${d.status}">${d.fp ? 'false positive' : d.status}</span><span class="ago" data-ago="${d.id}">${agoTxt(d)}</span>${spark(d)}</div></button>`;
+}
+function renderList(mode) {
+  const L = visible();
+  $('#list').innerHTML = L.map((d, i) => {
+    const cls = mode === 'enter' ? 'rise' : mode ? (d.id === mode ? 'arrive' : 'shift') : '';
+    return cardHTML(d, cls, mode === 'enter' ? i * 55 : 0);
+  }).join('') || '<p class="empty">Nothing here. Warden is still hunting.</p>';
+  $('#listCount').textContent = L.length;
+}
+function updateCounts() {
+  const n = incs.filter((d) => d.status !== 'closed').length;
+  $('#nDet').textContent = n; $('#nDet').classList.toggle('hot', incs.some((d) => d.unread));
+  $('#nLog').textContent = tasks.length;
+  $('#listCount').textContent = visible().length;
+}
+function setFilter(f) {
+  filter = f; const bs = $$('#seg button'); const i = bs.findIndex((b) => b.dataset.f === f);
+  bs.forEach((b, j) => b.classList.toggle('on', j === i)); $('#knob').style.transform = `translateX(${i * 100}%)`;
+  renderList('enter');
+}
+function select(id, keepScroll) {
+  const d = byId(id); if (!d) return; current = id; d.unread = false;
+  $$('.det').forEach((el) => { const on = el.dataset.id === id; el.classList.toggle('on', on); if (on) el.querySelector('.newtag')?.remove(); });
+  $(`.det[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  updateCounts(); renderActions(d); renderReport(d, keepScroll);
+}
+function step(dir) {
+  const L = visible(); if (!L.length) return;
+  const i = L.findIndex((d) => d.id === current);
+  select(L[i < 0 ? 0 : (i + dir + L.length) % L.length].id);
+}
+
+/* ---------- reader ---------- */
+function chainHTML(d) {
+  const last = d.chain.reduce((m, [s], i) => s ? i : m, 0);
+  return `<div class="chain${d.isolated ? ' halted' : ''}"><span class="rail"><i style="--w:${last / 5 * 100}%"></i></span>${d.chain.map(([s, note], i) => {
+    const cls = s === 2 ? (d.isolated ? 'halt' : 'cur') : s ? 'seen' : '';
+    return `<div class="stg ${cls}" style="--dl:${250 + i * 120}ms"><div class="node"><span>${String(i + 1).padStart(2, '0')}</span></div><b>${STAGES[i]}</b><small>${note || '-'}</small></div>`;
+  }).join('')}</div>`;
+}
+function chartHTML(d, W) {
+  W = Math.max(300, Math.round(W)); const H = 160, L = 34, B = 22, T = 20, s = d.series, thr = d.ev.base * 2;
+  const mx = Math.max(...s, thr) * 1.12, bw = (W - L) / 60, y = (v) => T + (H - T - B) * (1 - v / mx);
+  const ticks = [0.3, 0.6, 0.9].map((f) => Math.round(mx * f));
+  const grid = ticks.map((v) => `<line x1="${L}" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text x="${L - 6}" y="${(y(v) + 3).toFixed(1)}" text-anchor="end">${v}</text>`).join('');
+  const bars = s.map((v, i) => `<rect class="bar${v > thr ? ' hi' : ''}" x="${(L + i * bw + 1).toFixed(1)}" y="${y(v).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${(H - B - y(v)).toFixed(1)}" style="animation-delay:${i * 11}ms"/>`).join('');
+  const fi = s.findIndex((v) => v > thr);
+  const mark = fi >= 0 ? `<g class="mark"><line x1="${(L + fi * bw).toFixed(1)}" x2="${(L + fi * bw).toFixed(1)}" y1="${T - 8}" y2="${H - B}"/><text x="${(L + fi * bw - 5).toFixed(1)}" y="${T - 1}" text-anchor="end">first alert</text></g>` : '';
+  const xl = [[0, '-60m'], [15, '-45m'], [30, '-30m'], [45, '-15m'], [59, 'now']].map(([i, t]) => `<text x="${(L + i * bw + bw / 2).toFixed(1)}" y="${H - 6}" text-anchor="${i === 59 ? 'end' : 'middle'}">${t}</text>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-l="${L}" data-bw="${bw}" data-w="${W}" role="img" aria-label="Events per minute, last 60 minutes">
+    <g class="grid">${grid}</g>${bars}
+    <line class="thr" x1="${L}" x2="${W}" y1="${y(thr).toFixed(1)}" y2="${y(thr).toFixed(1)}"/><text class="thrt" x="${W}" y="${(y(thr) - 4).toFixed(1)}" text-anchor="end">alert line ${thr}/min</text>
+    ${mark}${xl}<g class="xh" opacity="0"><line y1="${T - 8}" y2="${H - B}"/><text y="10" text-anchor="middle"></text></g></svg>`;
+}
+function wireChart(d) {
+  const svg = $('#chart svg'); if (!svg) return;
+  const L = +svg.dataset.l, bw = +svg.dataset.bw, W = +svg.dataset.w, xh = $('.xh', svg), ln = $('line', xh), tx = $('text', xh), bars = $$('.bar', svg);
+  svg.onpointermove = (e) => {
+    const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(59, Math.floor((x - L) / bw))), cx = L + i * bw + bw / 2;
+    xh.setAttribute('opacity', 1); ln.setAttribute('x1', cx); ln.setAttribute('x2', cx);
+    tx.setAttribute('x', Math.min(W - 70, Math.max(L + 70, cx))); tx.textContent = `${59 - i ? (59 - i) + 'm ago' : 'now'} · ${d.series[i]}/min`;
+    bars.forEach((b, j) => b.classList.toggle('dim', j !== i));
+  };
+  svg.onpointerleave = () => { xh.setAttribute('opacity', 0); bars.forEach((b) => b.classList.remove('dim')); };
+}
+function hexHTML(d, W) {
+  W = Math.max(260, Math.round(W)); const r = 12, rd = r - 1.6, hw = Math.sqrt(3) * r, rows = 4;
+  const cols = Math.max(6, Math.floor((W - hw / 2 - 2) / hw)), H = Math.round(2 * r + (rows - 1) * 1.5 * r + 4), total = rows * cols;
+  const R = rng(hash(d.id) + 3), slots = new Map(), x0 = (W - (cols * hw + hw / 2)) / 2;
+  d.hosts.forEach((h) => { let k; do { k = Math.floor(R() * total); } while (slots.has(k)); slots.set(k, h); });
+  const pre = ['ws', 'lt', 'srv', 'pos', 'kiosk', 'vm'];
+  let out = '';
+  for (let row = 0; row < rows; row++) for (let c = 0; c < cols; c++) {
+    const k = row * cols + c, cx = x0 + hw / 2 + c * hw + (row % 2 ? hw / 2 : 0), cy = 2 + r + row * 1.5 * r;
+    let [n, s] = slots.get(k) || [`${pre[Math.floor(R() * pre.length)]}-${100 + Math.floor(R() * 900)}`, 'clean'];
+    if (s === 'hit' && d.isolated) s = 'iso';
+    const pts = [0, 1, 2, 3, 4, 5].map((i) => { const a = Math.PI / 180 * (60 * i - 90); return `${(cx + rd * Math.cos(a)).toFixed(1)},${(cy + rd * Math.sin(a)).toFixed(1)}`; }).join(' ');
+    out += `<g class="hx ${s}" style="animation-delay:${(c + row * 2) * 22}ms"><polygon points="${pts}"/>${s === 'iso' ? `<circle class="fence" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r + 3}"/>` : ''}<title>${n} · ${s}</title></g>`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Host map">${out}</svg>`;
+}
+const gauge = (v) => `<svg class="gauge" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" pathLength="100" class="gb"/><circle cx="20" cy="20" r="16" pathLength="100" class="gf" style="stroke-dasharray:${v * 0.75} 100"/></svg>`;
+function renderReport(d, keepScroll) {
+  clearInterval(typer);
+  const rs = $('#rscroll'), top = rs.scrollTop;
+  $('#crumb').innerHTML = `<b>${d.code}</b> · ${d.host} · ${d.techName}`;
+  let k = 0; const dl = () => `style="animation-delay:${(k++) * 70}ms"`;
+  const evNow = d.series[59], seen = d.chain.filter(([s]) => s).length;
+  const tiles = [['Risk score', d.score, 'of 100', 'acc', true], ['Hosts', d.hosts.length, d.hostSub, ''], ['Accounts', d.acct[0], d.acct[1], ''], ['Events / min', evNow, d.isolated ? `back near ${d.ev.base}` : `normal ${d.ev.base}`, evNow > d.ev.base * 2 ? 'acc' : 'down']];
+  rs.classList.toggle('calm', !!keepScroll);
+  rs.innerHTML = `
+    <div class="rhead rv" ${dl()}>
+      <div class="d1"><span class="sev ${d.sev}">${SEVN[d.sev]}</span><span class="stat ${d.status}">${d.fp ? 'false positive' : d.status}</span>${d.escalated ? '<span class="stat escalated">escalated</span>' : ''}</div>
+      <h1>${d.title}</h1>
+      <div class="rmeta"><span>seen <b data-ago="${d.id}">${agoTxt(d)}</b> ago</span><span>host <b>${d.host}</b></span><span>user <b>${d.user}</b></span><span><b>${d.tech}</b> ${d.techName}</span>${avs(d.people)}</div>
+    </div>
+    <div class="tiles rv" ${dl()}>${tiles.map(([l, v, s, c, g]) => `<div class="tile ${c}"><span class="cap">${l}</span><b data-count="${v}">${keepScroll ? fmtN(v) : 0}</b><small>${s}</small>${g ? gauge(v) : ''}</div>`).join('')}</div>
+    <div class="box hud rv" ${dl()}><div class="bh"><h3>Attack chain</h3><span class="sp"></span><span class="note${d.isolated ? '' : ' hot'}">${seen} of 6 stages${d.isolated ? ' · halted' : ''}</span></div>${chainHTML(d)}</div>
+    <div class="box hud rv" ${dl()}><div class="bh"><h3>Events per minute</h3><span class="sp"></span><span class="note">last 60 min · hover for values</span></div><div class="chart" id="chart"></div></div>
+    <div class="box hud rv" ${dl()}><div class="bh"><span class="bi">${ico('radar')}</span><h3>Warden's read</h3></div>
+      <p class="verdict typing" id="verdict"></p>
+      <div class="conf"><span>Confidence</span><div class="meter"><i style="width:${d.conf}%"></i></div><b>${d.conf}%</b></div>
+      <div class="logs">${d.evidence.map((l, i) => `<div class="log${d.newLog === i ? ' new' : ''}" style="animation-delay:${600 + i * 110}ms">${l}</div>`).join('')}</div></div>
+    <div class="box hud rv" ${dl()}><div class="bh"><h3>Affected hosts</h3><span class="sp"></span><span class="lgd"><span><i class="hit"></i>hit</span><span><i class="touch"></i>touched</span><span><i class="iso"></i>isolated</span><span><i></i>clean</span></span></div>
+      <div id="hex"></div><div class="hchips">${d.hosts.map(([n, s]) => `<span class="hc ${d.isolated && s === 'hit' ? 'iso' : s}">${n}</span>`).join('')}</div></div>
+    <div class="box hud rv" ${dl()}><div class="bh"><h3>Indicators</h3><span class="sp"></span><span class="note">${d.iocs.length} found${d.blocked ? ' · blocked' : ''}</span></div>
+      <table class="ioc"><thead><tr><th>Type</th><th>Value</th><th>Verdict</th><th></th></tr></thead><tbody>${d.iocs.map(([t, v, vd], i) => { const x = d.blocked && vd !== 'unk' ? 'blk' : vd; return `<tr style="animation-delay:${500 + i * 80}ms"><td>${t}</td><td class="v" title="${v}">${v}</td><td><span class="vd ${x}">${VN[x]}</span></td><td><button class="cp" title="Copy" onclick="copyIoc(${i})">${ico('copy')}</button></td></tr>`; }).join('')}</tbody></table></div>
+    <div class="box hud rv" ${dl()}><div class="bh"><h3>Timeline</h3><span class="sp"></span><span class="note">${d.timeline.length} events</span></div>
+      <div class="tl">${d.timeline.map(([t, x, c], i) => `<div class="te ${c}${i === d.fresh ? ' fresh' : ''}" style="animation-delay:${500 + i * 70}ms"><time>${t}</time><span>${x}</span></div>`).join('')}</div></div>`;
+  d.fresh = -1; d.newLog = -1;
+  $('#chart').innerHTML = chartHTML(d, $('#chart').clientWidth); wireChart(d);
+  $('#hex').innerHTML = hexHTML(d, $('#hex').clientWidth);
+  $$('#rscroll [data-count]').forEach((el) => {
+    const to = +el.dataset.count; if (keepScroll || still()) { el.textContent = fmtN(to); return; }
+    let i = 0; const N = 26; const iv = setInterval(() => { i++; el.textContent = fmtN(Math.round(to * (1 - Math.pow(1 - i / N, 3)))); if (i >= N) clearInterval(iv); }, 34);
+  });
+  const v = $('#verdict');
+  if (keepScroll || still()) { v.textContent = d.read; v.classList.add('done'); }
+  else { let i = 0; typer = setInterval(() => { i += 3; v.textContent = d.read.slice(0, i); if (i >= d.read.length) { clearInterval(typer); v.classList.add('done'); } }, 16); }
+  rs.scrollTop = keepScroll ? top : 0;
+}
+function copyIoc(i) {
+  const v = byId(current).iocs[i][1];
+  navigator.clipboard?.writeText(v).catch(() => {});
+  toast(`Copied ${v.length > 40 ? v.slice(0, 40) + '...' : v}`, 'COPY');
+}
+
+/* ---------- actions ---------- */
+function renderActions(d) {
+  $('#sugs').innerHTML = d.recs.map(([t, s], i) => `<button class="sug${d.applied[i] ? ' done' : ''}" data-i="${i}" style="animation-delay:${i * 80}ms" onclick="runSug(${i})"><span class="fill"></span><b>${t}</b><small>${s}</small></button>`).join('') || '<p class="empty" style="padding:14px">No suggestions. This one is settled.</p>';
+  const flags = { isolate: d.isolated, disable: d.disabled, block: d.blocked, escalate: d.escalated, fp: d.fp, close: d.status === 'closed' && !d.fp };
+  $$('#btns .ab').forEach((b) => {
+    const [a, label, , , doneLabel] = BTN.find((x) => x[0] === b.dataset.a), on = !!flags[a];
+    b.classList.toggle('state', on); b.classList.toggle('primary', a === 'isolate' && !on && d.status !== 'closed');
+    $('.lb', b).textContent = on ? doneLabel : label;
+  });
+}
+function ripple(ev) {
+  const b = ev?.currentTarget; if (!b || !b.getBoundingClientRect) return;
+  const r = b.getBoundingClientRect(), s = document.createElement('span'); s.className = 'rip';
+  s.style.left = (ev.clientX ? ev.clientX - r.left : r.width / 2) + 'px'; s.style.top = (ev.clientY ? ev.clientY - r.top : r.height / 2) + 'px';
+  b.appendChild(s); setTimeout(() => s.remove(), 650);
+}
+function markRec(d, kind) { d.recs.forEach(([, , k], i) => { if (k === kind) d.applied[i] = true; }); }
+function act(a, ev) {
+  const d = byId(current); if (!d) return; ripple(ev);
+  if (a === 'hunt') return rehunt(d);
+  if (d.status === 'closed' && a !== 'escalate') return toast(`${d.code} is already closed.`);
+  if (a === 'isolate') {
+    if (d.isolated) return toast(`${hitNames(d)} is already isolated.`);
+    d.isolated = true; d.series = makeSeries(d); if (d.status !== 'closed') d.status = 'contained'; markRec(d, 'isolate');
+    addTL(d, `You isolated <b>${hitNames(d)}</b> from the network`, 'you'); toast(`Isolated ${hitNames(d)}. Warden keeps watching it.`, 'CONTAIN');
+  } else if (a === 'disable') {
+    if (d.disabled) return toast(`${d.user} is already disabled.`);
+    d.disabled = true; markRec(d, 'disable');
+    addTL(d, `You disabled <b>${d.user}</b> and signed out its sessions`, 'you'); toast(`Disabled ${d.user} and signed out its sessions.`);
+  } else if (a === 'block') {
+    if (d.blocked) return toast('These indicators are already blocked.');
+    d.blocked = true; markRec(d, 'block'); const n = d.iocs.filter(([, , v]) => v !== 'unk').length;
+    addTL(d, `You blocked ${n} indicators at the proxy, mail and firewall`, 'you'); toast(`Blocked ${n} indicators at the proxy, mail and firewall.`);
+  } else if (a === 'escalate') {
+    if (d.escalated) return toast('Already escalated to IR.');
+    d.escalated = true; addTL(d, 'You escalated to the IR on-call, Mina K.', 'you'); toast(`Paged the IR on-call. Channel: #ir-${d.code.slice(2)}`, 'PAGE');
+  } else if (a === 'fp') {
+    d.status = 'closed'; d.fp = true; addTL(d, 'You marked it a false positive', 'you');
+    stamp('FALSE POSITIVE', `${d.code} · ${clockTxt()} UTC`); addTask(`Tuning the ${d.tech} rule for ${d.host}`, 6000);
+    toast('Marked as a false positive. Warden will tune the rule.');
+  } else if (a === 'close') {
+    d.status = 'closed'; addTL(d, 'You closed the detection', 'you');
+    stamp(d.isolated ? 'CONTAINED' : 'CLOSED', `${d.code} · ${clockTxt()} UTC`); addTask(`Writing the incident report for ${d.code}`, 7000);
+    toast('Closed. Warden will write the incident report.', 'CLOSE');
+  }
+  renderList(); renderActions(d); renderReport(d, true); updateCounts();
+}
+function runSug(i) {
+  const d = byId(current); if (!d || d.applied[i] || d.running) return;
+  if (d.status === 'closed') return toast(`${d.code} is already closed.`);
+  const [title, , kind] = d.recs[i]; $(`.sug[data-i="${i}"]`).classList.add('run'); d.running = true;
+  setTimeout(() => {
+    d.running = false;
+    if (kind === 'isolate' || kind === 'disable' || kind === 'block') { const prev = current; current = d.id; act(kind); current = prev; }
+    else { d.applied[i] = true; addTL(d, `<b>Warden</b> did "${title}" (you approved)`, 'w'); toast(`Done: ${title}.`); if (current === d.id) renderReport(d, true); }
+    d.applied[i] = true; if (current === d.id) renderActions(d);
+  }, still() ? 50 : 1600);
+}
+function rehunt(d) {
+  if (scanning) return; scanning = true; const sc = $('#scan');
+  sc.classList.remove('on'); void sc.offsetWidth; sc.classList.add('on'); toast('Warden is re-hunting 1,284 hosts for this pattern.', 'HUNT');
+  setTimeout(() => {
+    sc.classList.remove('on'); scanning = false;
+    if (!d.rehunted) { d.rehunted = true; d.conf = Math.min(99, d.conf + 3); d.evidence.push(`${clockTxt()} hunt pattern=<em>${d.tech}</em> hosts=1,284 new_matches=0`); d.newLog = d.evidence.length - 1; }
+    addTL(d, '<b>Warden</b> re-hunted 1,284 hosts: no new matches', 'w');
+    if (current === d.id) renderReport(d, true);
+    toast(`Re-hunt done. No new matches. Confidence ${d.conf}%.`, 'HUNT');
+  }, still() ? 100 : 2300);
+}
+function stamp(text, sub) { const s = $('#stamp'); $('b', s).textContent = text; $('small', s).textContent = sub; s.classList.remove('on'); void s.offsetWidth; s.classList.add('on'); }
+
+/* ---------- background agent ---------- */
+function addTask(label, dur = 6000) { tasks.splice(Math.min(1, tasks.length), 0, { label, dur, t: 0 }); renderJournal(); updateCounts(); }
+function renderJournal() {
+  const key = tasks.slice(0, 4).map((t) => t.label).join('|') + '#' + done.map((t) => t.label).join('|');
+  const j = $('#journal');
+  if (key !== jKey) {
+    jKey = key;
+    j.innerHTML = tasks.slice(0, 4).map((t, i) => `<div class="job${i ? '' : ' cur'}"><b>${t.label}</b><div class="jm"><span>${i ? 'queued' : 'running'}</span><span class="pc">${i ? 'next' : ''}</span></div>${i ? '' : '<div class="bar"><i></i></div>'}</div>`).join('')
+      + done.map((t) => `<div class="job done"><b>${t.label}</b><div class="jm"><span>${t.result}</span><span>${t.at}</span></div></div>`).join('');
+  }
+  const t = tasks[0];
+  if (t) {
+    const p = Math.min(100, Math.round(t.t / t.dur * 100)), c = $('.job.cur', j);
+    if (c) { $('.pc', c).textContent = p + '%'; $('.bar i', c).style.width = p + '%'; }
+    $('#aTask').textContent = t.label; $('#aBar').style.width = p + '%';
+  }
+  $('#nLog').textContent = tasks.length;
+}
+function finishTask(t) {
+  let result = 'nothing new';
+  if (t.target && PENDING[t.target]) {
+    const d = prep(PENDING[t.target], true); delete PENDING[t.target]; incs.unshift(d); result = `raised ${d.code}`;
+    renderList(d.id); updateCounts(); blip(true);
+    const a = $('#agent'); a.classList.remove('alert'); void a.offsetWidth; a.classList.add('alert');
+    $('#aChip').textContent = 'ALERT'; setTimeout(() => { $('#aChip').textContent = 'HUNTING'; }, 2200);
+    toast(`New ${SEVN[d.sev]} detection: ${d.title}`, 'NEW');
+  } else if (/report|Tuning/.test(t.label)) result = 'done';
+  done.unshift({ label: t.label, result, at: clockTxt().slice(0, 5) }); done.length = Math.min(done.length, 3);
+}
+setInterval(() => {
+  if (!tasks.length) tasks.push({ label: IDLE[idleI++ % IDLE.length], dur: 7000, t: 0 });
+  const t = tasks[0]; t.t += 250;
+  if (t.t >= t.dur) { tasks.shift(); finishTask(t); }
+  renderJournal();
+}, 250);
+function blip(big) {
+  const r = $('#radar'), s = document.createElement('span'), a = Math.random() * Math.PI * 2, d = 8 + Math.random() * 24;
+  s.className = 'blip' + (big ? ' big' : ''); s.style.left = (37 + Math.cos(a) * d) + 'px'; s.style.top = (37 + Math.sin(a) * d) + 'px';
+  r.appendChild(s); setTimeout(() => s.remove(), big ? 4000 : 2600);
+}
+setInterval(() => blip(false), 1300);
+setInterval(() => { $('#clock').textContent = clockTxt(); }, 1000);
+setInterval(() => { $$('[data-ago]').forEach((el) => { const d = byId(el.dataset.ago); if (d) el.textContent = agoTxt(d); }); }, 10000);
+
+/* ---------- palette, toast ---------- */
+let pSel = 0, pOpts = [];
+function palOpts(q) {
+  const o = [...incs.map((d) => ({ t: d.title, s: d.code, ic: 'alert', run: () => select(d.id) })),
+    ...BTN.map(([a, l, k, ic]) => ({ t: l, s: k, ic, run: () => act(a) })),
+    { t: 'Turn motion on or off', s: 'setting', ic: 'wave', run: toggleMotion },
+    { t: 'Show closed detections', s: 'filter', ic: 'log', run: () => setFilter('closed') }];
+  q = q.trim().toLowerCase(); return o.filter((x) => (x.t + ' ' + x.s).toLowerCase().includes(q));
+}
+function renderPal() { pOpts = palOpts($('#pIn').value); pSel = Math.min(pSel, Math.max(0, pOpts.length - 1)); $('#pList').innerHTML = pOpts.map((o, i) => `<div class="po${i === pSel ? ' sel' : ''}" data-i="${i}">${ico(o.ic)}<span>${o.t}</span><small>${o.s}</small></div>`).join('') || '<p class="empty" style="padding:20px">No match.</p>'; }
+function openPal() { $('#scrim').classList.add('on'); $('#pIn').value = ''; pSel = 0; renderPal(); setTimeout(() => $('#pIn').focus(), 30); }
+function closePal() { $('#scrim').classList.remove('on'); $('#pIn').blur(); }
+$('#pIn').addEventListener('input', () => { pSel = 0; renderPal(); });
+$('#pList').addEventListener('click', (e) => { const el = e.target.closest('.po'); if (el) { closePal(); pOpts[+el.dataset.i].run(); } });
+$('#scrim').addEventListener('click', (e) => { if (e.target.id === 'scrim') closePal(); });
+let tt; function toast(t, k = 'WARDEN') { $('#toastT').textContent = t; $('#toastK').textContent = k; const el = $('#toast'); el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), 2800); }
+function toggleMotion() { const on = document.documentElement.classList.toggle('still'); $('#tgMotion').classList.toggle('on', !on); toast(on ? 'Motion is off.' : 'Motion is on.'); }
+
+document.addEventListener('keydown', (e) => {
+  if ($('#scrim').classList.contains('on')) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pSel = (pSel + (e.key === 'ArrowDown' ? 1 : -1) + pOpts.length) % Math.max(1, pOpts.length); renderPal(); $('.po.sel')?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter' && pOpts[pSel]) { closePal(); pOpts[pSel].run(); }
+    else if (e.key === 'Escape') closePal();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPal(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (k === 'j' || e.key === 'ArrowDown') { e.preventDefault(); step(1); }
+  else if (k === 'k' || e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
+  else { const b = BTN.find((x) => x[2].toLowerCase() === k); if (b) act(b[0]); }
+});
+
+/* ---------- init ---------- */
+function moveBar(el) { const m = $('#mbar'); m.style.transform = `translateY(${el.offsetTop - 8}px)`; m.style.height = el.offsetHeight + 'px'; }
+$('#menu').insertAdjacentHTML('beforeend', MENU.map(([k, l, ic, n], i) => `<button class="mi${i ? '' : ' on'}" data-k="${k}">${ico(ic)}<span>${l}</span><span class="n" id="${k === 'det' ? 'nDet' : k === 'log' ? 'nLog' : ''}">${n}</span></button>`).join(''));
+$$('.mi').forEach((b) => b.addEventListener('click', () => {
+  $$('.mi').forEach((x) => x.classList.toggle('on', x === b)); moveBar(b);
+  if (b.dataset.k !== 'det') toast(`Design only: ${$('span', b).textContent} is not built in this template.`);
+}));
+$('#sAuto').innerHTML = `${ico('zap')}<span>Auto-contain</span><button class="tg on" id="tgAuto" aria-label="Auto-contain low risk"></button>`;
+$('#sMotion').innerHTML = `${ico('wave')}<span>Motion</span><button class="tg on" id="tgMotion" aria-label="Motion"></button>`;
+$('#sSens').innerHTML = `${ico('gauge')}<span>Sensitivity</span><span class="mseg" id="mseg"><button>LOW</button><button class="on">STD</button><button>HIGH</button></span>`;
+$('#sRet').innerHTML = `${ico('clock')}<span>Retention</span><span class="v">30 d</span>`;
+$('#tgAuto').onclick = (e) => { const on = e.currentTarget.classList.toggle('on'); toast(on ? 'Warden will contain low-risk hosts on its own.' : 'Warden will ask before it contains anything.'); };
+$('#tgMotion').onclick = toggleMotion;
+$$('#mseg button').forEach((b) => b.onclick = () => { $$('#mseg button').forEach((x) => x.classList.toggle('on', x === b)); toast(`Sensitivity: ${b.textContent}. Warden will re-score open detections.`); addTask('Re-scoring open detections', 4000); });
+$('#btns').innerHTML = BTN.map(([a, l, k, ic]) => `<button class="ab" data-a="${a}" onclick="act('${a}', event)"><span class="ic">${ico(ic)}</span><span class="lb">${l}</span><kbd>${k}</kbd></button>`).join('');
+$('#palBtn').innerHTML = ico('cmd'); $('#palBtn').onclick = openPal;
+$('#prevBtn').innerHTML = ico('chevup'); $('#prevBtn').onclick = () => step(-1);
+$('#nextBtn').innerHTML = ico('chevdown'); $('#nextBtn').onclick = () => step(1);
+$$('#seg button').forEach((b) => b.onclick = () => setFilter(b.dataset.f));
+document.addEventListener('pointermove', (e) => { $$('.col').forEach((c) => { const r = c.getBoundingClientRect(); c.style.setProperty('--mx', e.clientX - r.left + 'px'); c.style.setProperty('--my', e.clientY - r.top + 'px'); }); });
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const d = byId(current); if (d) renderReport(d, true); moveBar($('.mi.on')); }, 150); });
+
+incs = DETS.map((d) => prep(d));
+current = incs[0].id;
+renderList('enter');
+select(current);
+moveBar($('.mi.on'));
+$('#clock').textContent = clockTxt();
+renderJournal();
+</script>
+</body>
+</html>

@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prism Bench</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@300..700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Prism Bench: a data workbench where an analyst agent works in the background.
+   Layout: menu + settings | KPI inbox (pick a read) | analysis reader (what the agent found in its last pull) | action menu.
+   The agent is not a chat. It pulls data on a schedule, analyses it and drops new reads into the inbox.
+   Look: near-black blue, violet/cyan/lime aurora, glass panels, cursor spotlight, rotating gradient borders, particles.
+   Design only: the company, numbers and findings are made up, and nothing connects to a real data source. */
+@property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+:root {
+  color-scheme: dark;
+  --bg: #06070c; --glass: rgba(16, 18, 30, .64); --tint: rgba(255, 255, 255, .035); --line: rgba(255, 255, 255, .075); --line2: rgba(255, 255, 255, .13);
+  --fg: #eef0f7; --muted: #8b91a8; --dim: #5d627a;
+  --vi: #9b7bff; --cy: #2fd8f0; --li: #b6f24a; --ro: #ff6b8b; --am: #ffc155;
+  --grad: linear-gradient(120deg, var(--vi), var(--cy) 55%, var(--li));
+  --sans: "Sora", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 13px/1.5 var(--sans); -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; text-align: left; }
+input { font: inherit; color: inherit; }
+:focus-visible { outline: 1.5px solid var(--cy); outline-offset: 2px; border-radius: 8px; }
+svg { display: block; flex: none; }
+.ico { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+p { margin: 0; }
+h1, h2, h3 { margin: 0; }
+::-webkit-scrollbar { width: 7px; }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .08); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .16); }
+.mono { font-family: var(--mono); }
+
+/* ---------- backdrop ---------- */
+#fx { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+.aurora { position: fixed; inset: -20%; z-index: 0; pointer-events: none; filter: blur(110px) saturate(140%); opacity: .55; }
+.aurora i { position: absolute; width: 42vw; height: 42vw; border-radius: 50%; mix-blend-mode: screen; }
+.aurora i:nth-child(1) { background: #5b3cf0; left: 8%; top: 4%; animation: float1 26s ease-in-out infinite alternate; }
+.aurora i:nth-child(2) { background: #0aa6c9; right: 6%; top: 30%; animation: float2 31s ease-in-out infinite alternate; }
+.aurora i:nth-child(3) { background: #6aa50f; left: 38%; bottom: 0; width: 30vw; height: 30vw; opacity: .55; animation: float3 23s ease-in-out infinite alternate; }
+.grain { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: .06; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+html.nofx .aurora, html.nofx #fx { display: none; }
+html.nofx *, html.nofx *::before, html.nofx *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; }
+
+/* ---------- shell ---------- */
+.app { position: relative; z-index: 2; height: 100%; box-sizing: border-box; padding: 10px; display: grid; gap: 10px;
+  grid-template-columns: 224px 352px minmax(0, 1fr) 276px; }
+.glass { position: relative; min-width: 0; min-height: 0; background: var(--glass); border: 1px solid var(--line); border-radius: 18px;
+  backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%); display: flex; flex-direction: column; overflow: hidden;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 30px 80px -40px rgba(0, 0, 0, .8); animation: enter .8s var(--ease) both; }
+.glass:nth-child(2) { animation-delay: .06s; } .glass:nth-child(3) { animation-delay: .12s; } .glass:nth-child(4) { animation-delay: .18s; }
+.glass::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0; opacity: 0; transition: opacity .4s;
+  background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 50%), rgba(155, 123, 255, .11), transparent 60%); }
+.glass:hover::before { opacity: 1; }
+.glass > * { position: relative; z-index: 1; }
+.phead { display: flex; align-items: center; gap: 8px; padding: 14px 14px 10px; }
+.phead h2 { font-size: 13px; font-weight: 600; letter-spacing: .01em; }
+.phead .sp { flex: 1; }
+.cap { font-size: 10.5px; text-transform: uppercase; letter-spacing: .12em; color: var(--dim); font-weight: 500; }
+.gtext { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* ---------- left: menu + settings ---------- */
+.brand { display: flex; align-items: center; gap: 10px; padding: 16px 14px 14px; }
+.logo { width: 28px; height: 28px; position: relative; }
+.logo::before { content: ""; position: absolute; inset: 0; clip-path: polygon(50% 4%, 96% 92%, 4% 92%); background: conic-gradient(from var(--a), var(--vi), var(--cy), var(--li), var(--vi)); animation: spin 5s linear infinite; }
+.logo::after { content: ""; position: absolute; inset: 7px 8px 5px; clip-path: polygon(50% 0, 100% 100%, 0 100%); background: var(--bg); opacity: .85; }
+.brand b { font-weight: 650; font-size: 14px; display: block; line-height: 1.2; letter-spacing: -.01em; }
+.brand small { color: var(--muted); font-size: 11px; }
+.menu { position: relative; padding: 4px 8px; display: flex; flex-direction: column; gap: 2px; }
+.mi { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; color: var(--muted); transition: color .2s; }
+.mi:hover { color: var(--fg); }
+.mi.on { color: var(--fg); }
+.mi .n { margin-left: auto; font-family: var(--mono); font-size: 10.5px; padding: 1px 7px; border-radius: 999px; background: rgba(255, 255, 255, .06); color: var(--muted); }
+.mi .n.hot { background: var(--grad); color: #0a0b12; font-weight: 600; }
+.mi .n.bump { animation: bump .7s var(--spring); }
+.mind { position: absolute; left: 8px; right: 8px; height: 36px; border-radius: 10px; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); transition: top .5s var(--spring); z-index: 0; }
+.mind::before { content: ""; position: absolute; left: -1px; top: 9px; bottom: 9px; width: 2px; border-radius: 2px; background: var(--grad); }
+.setg { padding: 16px 8px 4px; }
+.setg .cap { padding: 0 10px 6px; display: block; }
+.sr { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 10px; color: var(--muted); transition: color .2s, background .2s; }
+.sr:hover { color: var(--fg); background: rgba(255, 255, 255, .04); }
+.sr .v { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--dim); }
+.sw { margin-left: auto; width: 30px; height: 18px; border-radius: 999px; background: rgba(255, 255, 255, .1); position: relative; transition: background .3s; flex: none; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .45s var(--spring); }
+.sr[aria-checked="true"] .sw { background: linear-gradient(90deg, var(--vi), var(--cy)); }
+.sr[aria-checked="true"] .sw::after { transform: translateX(12px); }
+.grow { flex: 1; }
+.agent { margin: 10px; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--tint); position: relative; overflow: hidden; }
+.agent::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: conic-gradient(from var(--a), transparent 0 70%, var(--vi), var(--cy), transparent 95%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: spin 3.2s linear infinite; }
+.agent.idle::after { animation-play-state: paused; opacity: .3; }
+.arow { display: flex; align-items: center; gap: 10px; }
+.orb { width: 30px; height: 30px; border-radius: 50%; position: relative; flex: none;
+  background: radial-gradient(circle at 35% 30%, #fff, var(--cy) 30%, var(--vi) 70%, #2a1a6e); box-shadow: 0 0 22px -2px var(--vi); animation: breathe 2.6s ease-in-out infinite; }
+.agent.idle .orb { animation: none; filter: grayscale(.7) brightness(.7); box-shadow: none; }
+.arow b { font-size: 12px; font-weight: 600; display: block; }
+.arow small { font-size: 11px; color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
+.next { margin-top: 10px; display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.next b { font-family: var(--mono); font-weight: 500; color: var(--fg); }
+.track { margin-top: 6px; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+.track i { display: block; height: 100%; width: 0; background: var(--grad); border-radius: 3px; transition: width .25s linear; }
+
+/* ---------- inbox ---------- */
+.search { margin: 0 12px; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 11px; border: 1px solid var(--line); background: rgba(0, 0, 0, .2); color: var(--muted); transition: border-color .2s, box-shadow .2s; }
+.search:focus-within { border-color: rgba(47, 216, 240, .45); box-shadow: 0 0 0 4px rgba(47, 216, 240, .08); }
+.search input { flex: 1; border: 0; outline: 0; background: none; min-width: 0; }
+.search input::placeholder { color: var(--dim); }
+.search kbd { font-family: var(--mono); font-size: 10px; color: var(--dim); border: 1px solid var(--line); padding: 1px 5px; border-radius: 5px; }
+.chips { display: flex; gap: 6px; padding: 10px 12px 8px; }
+.chip { font-size: 11.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); transition: all .25s var(--ease); }
+.chip:hover { color: var(--fg); border-color: var(--line2); }
+.chip.on { color: #0a0b12; background: var(--fg); border-color: transparent; font-weight: 500; }
+.list { flex: 1; overflow-y: auto; padding: 2px 8px 12px; display: flex; flex-direction: column; gap: 6px; }
+.item { position: relative; display: block; width: 100%; box-sizing: border-box; padding: 11px 12px 11px 16px; border-radius: 14px; border: 1px solid transparent; background: rgba(255, 255, 255, .025);
+  transition: background .25s, border-color .25s, transform .4s var(--spring); animation: rise .5s var(--ease) both; }
+.item:hover { background: rgba(255, 255, 255, .05); transform: translateX(2px); }
+.item.on { background: rgba(155, 123, 255, .09); }
+.item.on::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: conic-gradient(from var(--a), rgba(155, 123, 255, .25), var(--vi), var(--cy), var(--li), rgba(155, 123, 255, .25));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: spin 4s linear infinite; }
+.item.arrive { animation: arrive 1.1s var(--spring) both; }
+.item.arrive::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(100deg, transparent 20%, rgba(47, 216, 240, .25), transparent 80%); background-size: 250% 100%; animation: sweep 1.4s var(--ease) .2s both; pointer-events: none; }
+.sev { position: absolute; left: 6px; top: 12px; bottom: 12px; width: 3px; border-radius: 3px; }
+.sev.high { background: var(--ro); box-shadow: 0 0 10px var(--ro); }
+.sev.med { background: var(--am); }
+.sev.low { background: var(--cy); opacity: .7; }
+.sev.ok { background: var(--li); opacity: .7; }
+.r1 { display: flex; align-items: center; gap: 8px; }
+.r1 b { font-weight: 550; font-size: 12.5px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.item.unread .r1 b { color: var(--fg); font-weight: 650; }
+.item.unread .r1::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--cy); box-shadow: 0 0 8px var(--cy); flex: none; order: -1; }
+.r1 time { font-family: var(--mono); font-size: 10.5px; color: var(--dim); }
+.r1 .pin { color: var(--am); }
+.r2 { display: flex; align-items: center; gap: 8px; margin: 4px 0 3px; }
+.r2 .val { font-family: var(--mono); font-size: 15px; font-weight: 500; letter-spacing: -.02em; }
+.delta { font-family: var(--mono); font-size: 10.5px; padding: 1px 6px; border-radius: 6px; }
+.delta.good { color: var(--li); background: rgba(182, 242, 74, .1); }
+.delta.bad { color: var(--ro); background: rgba(255, 107, 139, .1); }
+.r2 svg { margin-left: auto; }
+.subj { color: var(--muted); font-size: 12px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tags { display: flex; gap: 6px; margin-top: 7px; font-size: 10.5px; color: var(--dim); align-items: center; }
+.tag { padding: 0 6px; border-radius: 5px; border: 1px solid var(--line); }
+.tag.alert { color: var(--ro); border-color: rgba(255, 107, 139, .35); }
+.tag.dd { color: var(--cy); border-color: rgba(47, 216, 240, .35); }
+.empty { color: var(--dim); text-align: center; padding: 30px 10px; font-size: 12px; }
+
+/* ---------- reader ---------- */
+.reader .bar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.crumb { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.readby, .sr, .brand small { white-space: nowrap; }
+.brand div { min-width: 0; } .brand small { display: block; overflow: hidden; text-overflow: ellipsis; }
+.crumb b { color: var(--muted); font-weight: 500; }
+.bar .sp { flex: 1; min-width: 8px; }
+.nbtn { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); border: 1px solid var(--line); transition: color .2s, border-color .2s, transform .35s var(--spring); }
+.nbtn:hover { color: var(--fg); border-color: var(--line2); }
+.nbtn:active { transform: scale(.9); }
+.readby { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); padding: 4px 10px 4px 5px; border-radius: 999px; border: 1px solid var(--line); background: var(--tint); }
+.readby .orb { width: 16px; height: 16px; box-shadow: none; }
+.rbody { flex: 1; overflow-y: auto; padding: 22px 24px 40px; position: relative; }
+.rv { animation: rise .6s var(--ease) both; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; align-items: end; margin-bottom: 18px; }
+.hero h1 { font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.meta span { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); }
+.meta .ico { width: 12px; height: 12px; }
+.big { text-align: right; }
+.big .num { font-family: var(--mono); font-size: 44px; font-weight: 500; letter-spacing: -.04em; line-height: 1; }
+.big .sub { margin-top: 6px; display: flex; gap: 8px; justify-content: flex-end; align-items: center; font-size: 11.5px; color: var(--muted); }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.stat { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--tint); }
+.stat .cap { display: block; margin-bottom: 2px; }
+.stat b { font-family: var(--mono); font-weight: 500; font-size: 15px; }
+.card { border-radius: 16px; border: 1px solid var(--line); background: rgba(255, 255, 255, .025); padding: 14px 16px; margin-bottom: 12px; position: relative; overflow: hidden; }
+.card > .ch { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.card > .ch h3 { font-size: 12.5px; font-weight: 600; }
+.card > .ch .sp { flex: 1; }
+.legend { display: flex; gap: 12px; font-size: 11px; color: var(--muted); }
+.legend i { display: inline-block; width: 14px; height: 2px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.chart { position: relative; }
+.chart svg { width: 100%; height: auto; overflow: visible; }
+.chart .ln { fill: none; stroke: url(#lg); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.6s var(--ease) .25s forwards; filter: drop-shadow(0 4px 10px rgba(47, 216, 240, .35)); }
+.chart .ar { opacity: 0; animation: fade 1s var(--ease) .9s forwards; }
+.chart .pv { fill: none; stroke: rgba(255, 255, 255, .22); stroke-width: 1.3; stroke-dasharray: 4 5; opacity: 0; animation: fade .8s .5s forwards; }
+.chart .gl { stroke: rgba(255, 255, 255, .05); }
+.chart .tg { stroke: var(--am); stroke-width: 1; stroke-dasharray: 2 4; opacity: .6; }
+.chart text { fill: var(--dim); font: 10px var(--mono); }
+.chart .an { fill: var(--ro); transform-box: fill-box; transform-origin: center; opacity: 0; animation: pop .6s var(--spring) 1.6s forwards; }
+.chart .anr { fill: none; stroke: var(--ro); transform-box: fill-box; transform-origin: center; opacity: 0; animation: ping 2s var(--ease) 1.8s infinite; }
+.chart .xh { stroke: rgba(255, 255, 255, .25); stroke-width: 1; opacity: 0; transition: opacity .15s; }
+.chart .hd { fill: var(--bg); stroke: var(--cy); stroke-width: 2; opacity: 0; transition: opacity .15s; }
+.chart.hover .xh, .chart.hover .hd { opacity: 1; }
+.tip { position: absolute; top: 0; pointer-events: none; padding: 6px 9px; border-radius: 9px; background: rgba(10, 11, 20, .9); border: 1px solid var(--line2); font-size: 11px; white-space: nowrap; opacity: 0; transform: translate(-50%, -110%); transition: opacity .15s; }
+.chart.hover .tip { opacity: 1; }
+.tip b { font-family: var(--mono); font-weight: 500; }
+.tip small { color: var(--muted); display: block; font-size: 10px; }
+.anlabel { position: absolute; font-size: 10.5px; color: var(--ro); padding: 2px 7px; border-radius: 6px; background: rgba(255, 107, 139, .12); border: 1px solid rgba(255, 107, 139, .3); transform: translate(-50%, -150%); opacity: 0; animation: fade .5s 2s forwards; white-space: nowrap; }
+.split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; }
+.split .card { margin-bottom: 0; }
+.read p.sum { font-size: 13.5px; line-height: 1.7; color: #d9dcea; }
+.w { display: inline; animation: unblur .6s var(--ease) both; }
+.finds { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.finds li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--tint); font-size: 12.5px; animation: rise .5s var(--ease) both; }
+.finds .fi { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; flex: none; }
+.finds .fi .ico { width: 13px; height: 13px; }
+.fi.alert { color: var(--ro); background: rgba(255, 107, 139, .12); }
+.fi.trend { color: var(--cy); background: rgba(47, 216, 240, .12); }
+.fi.info { color: var(--vi); background: rgba(155, 123, 255, .14); }
+.drv { display: flex; flex-direction: column; gap: 10px; }
+.dr .dl { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+.dr .dl b { font-family: var(--mono); font-weight: 500; color: var(--muted); }
+.dr .bt { height: 7px; border-radius: 6px; background: rgba(255, 255, 255, .06); overflow: hidden; }
+.dr .bt i { display: block; height: 100%; width: var(--w); border-radius: 6px; background: var(--grad); background-size: 300px 100%; animation: grow 1.1s var(--ease) both; }
+.qual { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: center; }
+.ring { position: relative; width: 84px; height: 84px; }
+.ring svg { width: 84px; height: 84px; transform: rotate(-90deg); }
+.ring .bgc { fill: none; stroke: rgba(255, 255, 255, .07); stroke-width: 7; }
+.ring .fgc { fill: none; stroke: url(#rg); stroke-width: 7; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: calc(100 - var(--c)); animation: ring 1.4s var(--ease) .3s both; }
+.ring b { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--mono); font-size: 18px; font-weight: 500; }
+.checks { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.checks div { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.checks .ok { color: var(--li); }
+.checks .warn { color: var(--am); }
+.log { display: flex; flex-direction: column; position: relative; padding-left: 18px; }
+.log::before { content: ""; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 1px; background: linear-gradient(var(--vi), var(--cy), var(--li)); opacity: .5; }
+.step { position: relative; display: flex; gap: 10px; padding: 5px 0; font-size: 12px; color: var(--muted); animation: rise .5s var(--ease) both; }
+.step::before { content: ""; position: absolute; left: -18px; top: 10px; width: 9px; height: 9px; border-radius: 50%; background: var(--bg); border: 2px solid var(--cy); }
+.step time { font-family: var(--mono); font-size: 11px; color: var(--dim); width: 62px; flex: none; }
+.step b { color: var(--fg); font-weight: 500; }
+.skel { border-radius: 12px; background: linear-gradient(90deg, rgba(255, 255, 255, .03), rgba(255, 255, 255, .08), rgba(255, 255, 255, .03)); background-size: 200% 100%; animation: shim 1.1s linear infinite; margin-bottom: 12px; }
+.scan { position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0; transition: opacity .3s; background: rgba(6, 7, 12, .45); backdrop-filter: blur(2px); }
+.scan.on { opacity: 1; pointer-events: auto; }
+.scan::before { content: ""; position: absolute; left: 0; right: 0; height: 120px; top: -120px; background: linear-gradient(180deg, transparent, rgba(47, 216, 240, .18) 80%, rgba(47, 216, 240, .7) 100%); }
+.scan.on::before { animation: scanline 1.3s linear infinite; }
+.scan .msg { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 22px; border-radius: 16px; background: rgba(12, 13, 22, .85); border: 1px solid var(--line2); min-width: 260px; }
+.scan .msg b { font-weight: 550; }
+.scan .msg small { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+.scan .track { width: 100%; }
+
+/* ---------- actions ---------- */
+.acts { flex: 1; overflow-y: auto; padding: 0 10px 14px; }
+.sect { padding: 10px 4px 6px; display: flex; align-items: center; justify-content: space-between; }
+.sug { display: block; width: 100%; box-sizing: border-box; padding: 11px 12px; border-radius: 13px; border: 1px solid var(--line); background: var(--tint); margin-bottom: 6px; position: relative; overflow: hidden; transition: border-color .25s, transform .4s var(--spring); animation: rise .5s var(--ease) both; }
+.sug:hover { border-color: rgba(155, 123, 255, .45); transform: translateY(-1px); }
+.sug b { display: block; font-size: 12px; font-weight: 550; }
+.sug small { color: var(--muted); font-size: 11px; }
+.sug .go { position: absolute; right: 10px; top: 50%; transform: translate(4px, -50%); opacity: 0; transition: all .3s var(--ease); color: var(--cy); }
+.sug:hover .go { opacity: 1; transform: translate(0, -50%); }
+.sug.done { border-color: rgba(182, 242, 74, .35); }
+.sug.done b::after { content: " · applied"; color: var(--li); font-weight: 400; }
+.ab { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 10px; color: var(--muted); transition: color .2s, background .2s; }
+.ab:hover { color: var(--fg); background: rgba(255, 255, 255, .05); }
+.ab:active .ico { transform: scale(.85); }
+.ab .ico { transition: transform .3s var(--spring); }
+.ab kbd { margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--dim); border: 1px solid var(--line); padding: 0 5px; border-radius: 5px; }
+.ab.primary { color: var(--fg); background: linear-gradient(120deg, rgba(155, 123, 255, .22), rgba(47, 216, 240, .14)); border: 1px solid rgba(155, 123, 255, .35); margin-bottom: 4px; }
+.ab.primary:hover { background: linear-gradient(120deg, rgba(155, 123, 255, .32), rgba(47, 216, 240, .2)); }
+.ab.active { color: var(--am); }
+.ab.active kbd { color: var(--am); }
+.q { padding: 9px 4px; border-bottom: 1px solid var(--line); font-size: 12px; animation: rise .4s var(--ease) both; }
+.q:last-child { border-bottom: 0; }
+.q .ql { display: flex; justify-content: space-between; gap: 8px; }
+.q .ql span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q .ql b { font-family: var(--mono); font-weight: 500; font-size: 11px; color: var(--muted); }
+.q.waiting .ql b { color: var(--dim); }
+.q .track { margin-top: 6px; }
+.q.waiting .track i { background: rgba(255, 255, 255, .12); }
+
+/* ---------- palette + toast ---------- */
+.scrim { position: fixed; inset: 0; z-index: 50; background: rgba(4, 5, 10, .55); backdrop-filter: blur(6px); display: flex; justify-content: center; align-items: flex-start; padding-top: 14vh; opacity: 0; pointer-events: none; transition: opacity .25s; }
+.scrim.on { opacity: 1; pointer-events: auto; }
+.pal { width: min(560px, 90vw); border-radius: 18px; background: rgba(14, 15, 26, .92); border: 1px solid var(--line2); box-shadow: 0 40px 120px -30px rgba(0, 0, 0, .9), 0 0 0 1px rgba(155, 123, 255, .12); overflow: hidden; transform: translateY(-10px) scale(.97); transition: transform .5s var(--spring); }
+.scrim.on .pal { transform: none; }
+.pal .pin { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.pal .pin input { flex: 1; border: 0; outline: 0; background: none; font-size: 15px; }
+.pal .res { max-height: 340px; overflow-y: auto; padding: 6px; }
+.po { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 10px; color: var(--muted); }
+.po small { margin-left: auto; font-size: 11px; color: var(--dim); }
+.po.sel { background: rgba(155, 123, 255, .14); color: var(--fg); }
+.toast { position: fixed; z-index: 60; right: 18px; bottom: 18px; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 13px; background: rgba(14, 15, 26, .92); border: 1px solid var(--line2); font-size: 12.5px; transform: translateY(20px); opacity: 0; transition: opacity .25s, transform .5s var(--spring); pointer-events: none; }
+.toast.on { opacity: 1; transform: none; }
+.toast .orb { width: 18px; height: 18px; }
+
+@keyframes spin { to { --a: 360deg; } }
+@keyframes enter { from { opacity: 0; transform: translateY(14px) scale(.985); filter: blur(6px); } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes arrive { 0% { opacity: 0; transform: translateY(-24px) scale(.96); max-height: 0; } 60% { max-height: 200px; } 100% { max-height: 200px; } }
+@keyframes sweep { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+@keyframes unblur { from { opacity: 0; filter: blur(6px); } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes fade { to { opacity: 1; } }
+@keyframes pop { from { opacity: 0; transform: scale(0); } to { opacity: 1; transform: none; } }
+@keyframes ping { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(3.2); } }
+@keyframes grow { from { width: 0; } }
+@keyframes ring { from { stroke-dashoffset: 100; } }
+@keyframes shim { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes scanline { to { top: 100%; } }
+@keyframes breathe { 50% { transform: scale(1.08); box-shadow: 0 0 30px 0 var(--cy); } }
+@keyframes bump { 40% { transform: scale(1.35); } }
+@keyframes float1 { to { transform: translate(18vw, 14vh) scale(1.15); } }
+@keyframes float2 { to { transform: translate(-20vw, -10vh) scale(.9); } }
+@keyframes float3 { to { transform: translate(-14vw, -18vh) scale(1.2); } }
+
+@media (max-width: 1360px) { .app { grid-template-columns: 200px 316px minmax(0, 1fr) 248px; } .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .split { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="rg" x1="0" x2="1"><stop offset="0" stop-color="#9b7bff"/><stop offset=".6" stop-color="#2fd8f0"/><stop offset="1" stop-color="#b6f24a"/></linearGradient>
+  </defs>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5.5 5h13L21 13v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="2.5"/><path d="M4 5.5v13c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-13M4 12c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 17h5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4"/></symbol>
+  <symbol id="i-dive" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m20 20-5.5-5.5M10 7v6M7 10h6"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/></symbol>
+  <symbol id="i-snooze" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-dn" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-trend" viewBox="0 0 24 24"><path d="m3 17 6-6 4 4 8-8M15 7h6v6"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-rows" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18"/></symbol>
+  <symbol id="i-cmd" viewBox="0 0 24 24"><path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z"/></symbol>
+</svg>
+
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div class="grain" aria-hidden="true"></div>
+
+<div class="app">
+  <!-- left: menu + settings -->
+  <nav class="glass" aria-label="Menu">
+    <div class="brand"><span class="logo"></span><div><b>Prism Bench</b><small>Halcyon Supply · Analytics</small></div></div>
+    <div class="menu" id="menu">
+      <span class="mind" id="mind"></span>
+      <button class="mi on" data-m="inbox"><svg class="ico"><use href="#i-inbox"/></svg>KPI inbox<span class="n hot" id="unreadN">0</span></button>
+      <button class="mi" data-m="watch"><svg class="ico"><use href="#i-star"/></svg>Watchlist<span class="n" id="pinN">0</span></button>
+      <button class="mi" data-m="reports"><svg class="ico"><use href="#i-doc"/></svg>Reports<span class="n">12</span></button>
+      <button class="mi" data-m="sources"><svg class="ico"><use href="#i-db"/></svg>Data sources<span class="n">4</span></button>
+      <button class="mi" data-m="runs"><svg class="ico"><use href="#i-bot"/></svg>Agent runs<span class="n" id="runN">0</span></button>
+    </div>
+    <div class="setg">
+      <span class="cap">Settings</span>
+      <button class="sr" role="switch" aria-checked="true" id="swAuto"><svg class="ico"><use href="#i-refresh"/></svg>Auto-pull<span class="sw"></span></button>
+      <button class="sr" role="switch" aria-checked="true" id="swFx"><svg class="ico"><use href="#i-sparkle"/></svg>Effects<span class="sw"></span></button>
+      <button class="sr" onclick="toast('Pull schedule is design only')"><svg class="ico"><use href="#i-clock"/></svg>Pull schedule<span class="v">15 min</span></button>
+      <button class="sr" onclick="toast('Thresholds are design only')"><svg class="ico"><use href="#i-sliders"/></svg>Alert thresholds<span class="v">8</span></button>
+      <button class="sr" onclick="toast('Agent settings are design only')"><svg class="ico"><use href="#i-bot"/></svg>Agent behaviour</button>
+    </div>
+    <div class="grow"></div>
+    <div class="agent" id="agent">
+      <div class="arow"><span class="orb"></span><div><b>Analyst agent</b><small id="agentState">Starting</small></div></div>
+      <div class="next"><span>Next scheduled pull</span><b id="nextPull">14:52</b></div>
+      <div class="track"><i id="nextBar"></i></div>
+    </div>
+  </nav>
+
+  <!-- KPI inbox -->
+  <section class="glass" aria-label="KPI inbox">
+    <div class="phead"><h2>KPI inbox</h2><span class="sp"></span><span class="cap" id="inboxCount"></span></div>
+    <label class="search"><svg class="ico"><use href="#i-search"/></svg><input id="q" placeholder="Filter reads" autocomplete="off"><kbd>/</kbd></label>
+    <div class="chips" id="chips">
+      <button class="chip on" data-f="all">All</button><button class="chip" data-f="alerts">Alerts</button><button class="chip" data-f="unread">Unread</button><button class="chip" data-f="pinned">Pinned</button>
+    </div>
+    <div class="list" id="list" role="listbox" aria-label="KPI reads"></div>
+  </section>
+
+  <!-- analysis reader -->
+  <main class="glass reader" aria-label="Analysis">
+    <div class="bar">
+      <span class="crumb" id="crumb"></span><span class="sp"></span>
+      <span class="readby"><span class="orb"></span><span id="readby">Read by Analyst agent</span></span>
+      <button class="nbtn" onclick="step(-1)" title="Previous (K)"><svg class="ico"><use href="#i-up"/></svg></button>
+      <button class="nbtn" onclick="step(1)" title="Next (J)"><svg class="ico"><use href="#i-dn"/></svg></button>
+    </div>
+    <div class="rbody" id="rbody"></div>
+    <div class="scan" id="scan"><div class="msg"><b id="scanT">Pulling</b><small id="scanS"></small><div class="track"><i id="scanBar"></i></div></div></div>
+  </main>
+
+  <!-- action menu -->
+  <aside class="glass" aria-label="Actions">
+    <div class="phead"><h2>Actions</h2><span class="sp"></span><button class="nbtn" onclick="openPal()" title="Command menu (Ctrl K)"><svg class="ico"><use href="#i-cmd"/></svg></button></div>
+    <div class="acts">
+      <div class="sect"><span class="cap">Suggested by agent</span></div>
+      <div id="sugs"></div>
+      <div class="sect"><span class="cap">This read</span></div>
+      <button class="ab primary" onclick="act('pull')"><svg class="ico"><use href="#i-refresh"/></svg>Re-run pull<kbd>R</kbd></button>
+      <button class="ab" onclick="act('dive')"><svg class="ico"><use href="#i-dive"/></svg>Queue deep dive<kbd>D</kbd></button>
+      <button class="ab" id="abAlert" onclick="act('alert')"><svg class="ico"><use href="#i-bell"/></svg><span>Create alert</span><kbd>A</kbd></button>
+      <button class="ab" id="abPin" onclick="act('pin')"><svg class="ico"><use href="#i-pin"/></svg><span>Pin to watchlist</span><kbd>P</kbd></button>
+      <button class="ab" onclick="act('assign')"><svg class="ico"><use href="#i-user"/></svg>Assign owner</button>
+      <button class="ab" onclick="act('export')"><svg class="ico"><use href="#i-down"/></svg>Export PDF / CSV</button>
+      <button class="ab" onclick="act('share')"><svg class="ico"><use href="#i-share"/></svg>Share report</button>
+      <button class="ab" onclick="act('snooze')"><svg class="ico"><use href="#i-snooze"/></svg>Snooze 24 h</button>
+      <div class="sect"><span class="cap">Agent queue</span><span class="cap" id="qCount"></span></div>
+      <div id="queue"></div>
+    </div>
+  </aside>
+</div>
+
+<div class="scrim" id="scrim">
+  <div class="pal" role="dialog" aria-label="Command menu">
+    <div class="pin"><svg class="ico"><use href="#i-search"/></svg><input id="pq" placeholder="Jump to a KPI or run an action" autocomplete="off"></div>
+    <div class="res" id="pres"></div>
+  </div>
+</div>
+<div class="toast" id="toast"><span class="orb"></span><span id="toastT"></span></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ico = (id, st = '') => `<svg class="ico" style="${st}"><use href="#i-${id}"/></svg>`;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- made-up data ---------- */
+// good: which direction is good. sev: high | med | low | ok. shape drives the 30-day series.
+const KPIS = [
+  { id: 'churn', name: 'Churn rate · EU', group: 'Retention', unit: '%', dec: 1, value: 4.8, prev: 3.9, target: 3.5, good: 'down', sev: 'high', time: '09:42', src: 'warehouse.subscriptions', rows: '1.2M', shape: 'step', conf: 86,
+    subj: 'Churn rose 0.9 pt after the Feb price change. Germany drives 61% of it.',
+    sum: 'EU churn rose from 3.9% to 4.8% in the two weeks after the February price change. The rise sits in Germany and in monthly plans, while yearly plans did not move. The timing matches the price email on Feb 3, not a product release.',
+    finds: [['alert', 'The jump starts on Feb 4, one day after the price email.'], ['trend', 'Monthly plans churn at 7.1%. Yearly plans hold at 1.2%.'], ['info', 'Support tickets and delivery delays did not change in the same window.']],
+    drivers: [['Germany', 61], ['France', 18], ['Netherlands', 12], ['Other EU', 9]],
+    recs: [['Offer DE monthly customers a yearly switch', 'Agent estimate: recovers 0.4 pt'], ['Alert when churn passes 5.0%', 'Warns before the next billing run']] },
+  { id: 'rev', name: 'Net revenue', group: 'Revenue', unit: '$', dec: 0, value: 1842000, prev: 1710000, target: 1800000, good: 'up', sev: 'ok', time: '09:31', src: 'finance.ledger', rows: '384K', shape: 'up', conf: 93,
+    subj: 'Revenue is up 7.7% and ahead of target, led by yearly renewals.',
+    sum: 'Net revenue reached $1.84M for the period, 7.7% above the last one and 2.3% above target. Yearly renewals did most of the work. New-customer revenue was flat, so growth depends on the renewal cohort from last spring.',
+    finds: [['trend', 'Yearly renewals added $96K, about 73% of the growth.'], ['info', 'New-customer revenue moved less than 1%.'], ['alert', 'March has a smaller renewal cohort, so expect slower growth.']],
+    drivers: [['Yearly renewals', 73], ['Price change', 19], ['Add-ons', 8]],
+    recs: [['Share the renewal breakdown with finance', 'Ready as a one-page report'], ['Forecast March with the smaller cohort', 'Queues a forecast run']] },
+  { id: 'aov', name: 'Average order value', group: 'Revenue', unit: '$', dec: 2, value: 38.4, prev: 41.2, target: 40, good: 'up', sev: 'med', time: '09:18', src: 'warehouse.orders', rows: '912K', shape: 'down', conf: 81,
+    subj: 'AOV fell 6.8% as the bundle discount pulled in smaller first orders.',
+    sum: 'Average order value dropped from $41.20 to $38.40. First orders under the starter bundle discount average $29, which pulls the mean down. Repeat orders held steady at $44.',
+    finds: [['alert', 'First orders now make up 34% of volume, up from 22%.'], ['trend', 'Repeat-order AOV is flat at $44.10.'], ['info', 'The drop is a mix shift, not customers spending less.']],
+    drivers: [['Bundle first orders', 64], ['Smaller bag sizes', 24], ['Fewer add-ons', 12]],
+    recs: [['Track first and repeat AOV separately', 'Splits this KPI into two reads'], ['Review the bundle price floor', 'Sends a note to growth']] },
+  { id: 'trial', name: 'Trial conversion', group: 'Growth', unit: '%', dec: 1, value: 22.6, prev: 19.8, target: 21, good: 'up', sev: 'ok', time: '08:57', src: 'events.signups', rows: '2.4M', shape: 'stepup', conf: 90,
+    subj: 'Conversion is up 2.8 pt since the onboarding email change on Jan 28.',
+    sum: 'Trial conversion rose from 19.8% to 22.6% after the new onboarding email went out on Jan 28. The lift appears in every region and on both web and app, which points to the email and not to seasonality.',
+    finds: [['trend', 'The lift starts within two days of the email change.'], ['info', 'Web and app rose by about the same amount.'], ['trend', 'Day-3 activation went up from 41% to 48%.']],
+    drivers: [['Onboarding email', 70], ['App store page', 18], ['Referral credit', 12]],
+    recs: [['Keep the new email as the default', 'Ends the A/B test'], ['Apply the same copy to the win-back email', 'Drafts a variant']] },
+  { id: 'backlog', name: 'Support backlog', group: 'Operations', unit: '', dec: 0, value: 412, prev: 236, target: 200, good: 'down', sev: 'high', time: '08:44', src: 'helpdesk.tickets', rows: '58K', shape: 'up', conf: 88,
+    subj: 'The backlog nearly doubled. 70% of new tickets mention billing.',
+    sum: 'Open tickets grew from 236 to 412. Most new tickets mention the price change or a second charge. First replies now take 19 hours on average, against a goal of 8.',
+    finds: [['alert', '70% of new tickets mention billing or the price change.'], ['alert', 'Time to first reply is 19 hours. The goal is 8.'], ['info', 'Ticket volume on other topics is flat.']],
+    drivers: [['Billing questions', 70], ['Delivery', 14], ['Account access', 9], ['Other', 7]],
+    recs: [['Publish a billing FAQ and macro', 'Agent drafted both'], ['Move two agents to billing for a week', 'Sends a note to support']] },
+  { id: 'margin', name: 'Gross margin', group: 'Finance', unit: '%', dec: 1, value: 41.3, prev: 41.0, target: 42, good: 'up', sev: 'low', time: '08:20', src: 'finance.cogs', rows: '96K', shape: 'flat', conf: 84,
+    subj: 'Flat. Bean costs rose 3%, and cheaper shipping offset it.',
+    sum: 'Gross margin held at 41.3%. Green bean costs rose 3% this period, and the new shipping contract cut fulfilment cost by about the same amount. The margin is still 0.7 pt under target.',
+    finds: [['info', 'Bean cost per kg is up 3.1%.'], ['trend', 'Shipping cost per order is down 6%.'], ['info', 'The gap to target is mostly packaging.']],
+    drivers: [['Shipping savings', 48], ['Bean costs', 37], ['Packaging', 15]],
+    recs: [['Price check on 1 kg bags', 'Smallest margin of all sizes'], ['Watch bean prices weekly', 'Adds a weekly pull']] },
+  { id: 'ontime', name: 'On-time delivery', group: 'Operations', unit: '%', dec: 1, value: 93.1, prev: 96.4, target: 95, good: 'up', sev: 'med', time: '07:58', src: 'logistics.shipments', rows: '211K', shape: 'spike', conf: 79,
+    subj: 'One carrier caused a two-day dip on Feb 11. It has recovered.',
+    sum: 'On-time delivery averaged 93.1%, pulled down by a two-day dip on Feb 11 and 12 when one carrier missed its pickups in the north. Without those two days the rate is 96.0%.',
+    finds: [['alert', 'Feb 11 fell to 78% on-time.'], ['trend', 'Back above 96% from Feb 13.'], ['info', 'The other two carriers were not affected.']],
+    drivers: [['Carrier B pickups', 72], ['Weather', 18], ['Warehouse', 10]],
+    recs: [['Ask carrier B for a credit', 'Agent drafted the claim'], ['Add a backup carrier for the north', 'Opens a task for ops']] },
+  { id: 'cac', name: 'CAC · paid social', group: 'Growth', unit: '$', dec: 0, value: 64, prev: 52, target: 55, good: 'down', sev: 'med', time: '07:40', src: 'ads.spend', rows: '44K', shape: 'up', conf: 77,
+    subj: 'CAC is up 23% as ad prices rose. Organic signups were steady.',
+    sum: 'Customer acquisition cost on paid social rose from $52 to $64. Ad prices went up about 20% across platforms, while click-through and conversion barely moved. Organic and referral signups held steady.',
+    finds: [['alert', 'Cost per 1,000 views rose 21%.'], ['info', 'Click-through moved from 1.9% to 1.8%.'], ['trend', 'Referral signups are up 6%.']],
+    drivers: [['Ad prices', 78], ['Lower conversion', 14], ['Creative fatigue', 8]],
+    recs: [['Shift 15% of budget to referrals', 'Agent estimate: CAC back to $57'], ['Refresh the top three ads', 'Opens a creative brief']] },
+  { id: 'subs', name: 'Active subscribers', group: 'Retention', unit: '', dec: 0, value: 48210, prev: 47120, target: 48000, good: 'up', sev: 'ok', time: '07:15', src: 'warehouse.subscriptions', rows: '1.2M', shape: 'up', conf: 95,
+    subj: 'Net +1,090 this month. Growth slowed in the second half.',
+    sum: 'Active subscribers grew by 1,090 to 48,210, just above target. Most of the gain came in the first two weeks. Higher EU churn slowed it after Feb 4.',
+    finds: [['trend', 'Gross adds were 3,400 this month.'], ['alert', 'Losses rose in the second half, mostly from the EU.'], ['info', 'US subscribers grew 3.1%.']],
+    drivers: [['US', 58], ['UK', 22], ['EU', 12], ['Other', 8]],
+    recs: [['Link this read to EU churn', 'Shows both on one report'], ['Set a weekly target check', 'Adds a Monday pull']] },
+];
+const PENDING = [
+  { id: 'refund', name: 'Refund rate', group: 'Operations', unit: '%', dec: 1, value: 2.9, prev: 1.8, target: 2, good: 'down', sev: 'high', src: 'warehouse.refunds', rows: '73K', shape: 'spike', conf: 83,
+    subj: 'Refunds are up 1.1 pt from damaged-bag claims at the Leeds warehouse.',
+    sum: 'The refund rate rose from 1.8% to 2.9%. Almost all of the new refunds are damaged-bag claims on orders packed in Leeds after a packing-line change on Feb 9.',
+    finds: [['alert', '82% of new refunds are damaged-bag claims.'], ['alert', 'All of them shipped from Leeds after Feb 9.'], ['info', 'Other warehouses are at 1.6%.']],
+    drivers: [['Leeds packing line', 82], ['Late delivery', 11], ['Other', 7]],
+    recs: [['Flag the Leeds packing line to ops', 'Includes the claim photos'], ['Alert when refunds pass 2.5%', 'Daily check']] },
+  { id: 'nps', name: 'NPS · new customers', group: 'Retention', unit: '', dec: 0, value: 46, prev: 51, target: 50, good: 'up', sev: 'med', src: 'survey.nps', rows: '6.1K', shape: 'down', conf: 72,
+    subj: 'NPS fell by 5 among new customers. Comments mention grind size.',
+    sum: 'NPS among customers in their first 60 days fell from 51 to 46. Detractor comments most often mention the grind being too fine for French press.',
+    finds: [['alert', '38% of detractor comments mention grind size.'], ['info', 'NPS for long-time customers is flat at 58.'], ['trend', 'Response rate held at 14%.']],
+    drivers: [['Grind size', 38], ['Delivery time', 24], ['Price', 21], ['Other', 17]],
+    recs: [['Add a grind choice to the first order', 'Sends a note to product'], ['Survey detractors again in 2 weeks', 'Schedules a pull']] },
+  { id: 'ltv', name: 'LTV to CAC', group: 'Finance', unit: 'x', dec: 1, value: 3.4, prev: 3.9, target: 3, good: 'up', sev: 'low', src: 'finance.cohorts', rows: '128K', shape: 'down', conf: 80,
+    subj: 'The ratio dipped to 3.4 as paid CAC rose. It is still above the 3.0 floor.',
+    sum: 'LTV to CAC fell from 3.9 to 3.4, almost entirely because paid social got more expensive. Lifetime value per customer is unchanged at $218.',
+    finds: [['info', 'Lifetime value is flat at $218.'], ['alert', 'Paid social CAC explains 90% of the drop.'], ['trend', 'The referral channel is at 7.2.']],
+    drivers: [['Paid CAC', 90], ['Mix shift', 10]],
+    recs: [['Link this read to CAC · paid social', 'Shows both on one report'], ['Set the floor alert at 3.0', 'Weekly check']] },
+];
+
+/* ---------- series ---------- */
+function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+function hash(str) { let h = 7; for (const c of str) h = (h * 31 + c.charCodeAt(0)) % 100000; return h + 1; }
+function makeSeries(k) {
+  const r = rng(hash(k.id)); const n = 30; const a = k.prev, b = k.value, amp = Math.abs(b - a) * .18 + Math.abs(b) * .006;
+  const s = []; let anomaly = -1;
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1); let v;
+    if (k.shape === 'step' || k.shape === 'stepup') { v = i < 17 ? a : b; if (i === 17) anomaly = i; }
+    else if (k.shape === 'spike') { v = b + (a - b) * .2; if (i === 21 || i === 22) { v = a - (a - b) * 6; anomaly = 21; } }
+    else if (k.shape === 'flat') v = a + (b - a) * t;
+    else v = a + (b - a) * (t * t * (3 - 2 * t));
+    s.push(v + (r() - .5) * 2 * amp);
+  }
+  s[n - 1] = b;
+  const prev = s.map((v, i) => a + (r() - .5) * 2 * amp * 1.2 + Math.sin(i / 3) * amp * .5);
+  return { s, prev, anomaly };
+}
+const DATES = Array.from({ length: 30 }, (_, i) => { const d = new Date(2027, 0, 20 + i); return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); });
+
+function fmt(k, v, short) {
+  const d = k.dec;
+  if (k.unit === '$') {
+    if (Math.abs(v) >= 1e6) return '$' + (v / 1e6).toFixed(2) + 'M';
+    if (Math.abs(v) >= 1e4) return '$' + (v / 1e3).toFixed(short ? 0 : 1) + 'K';
+    return '$' + v.toFixed(d);
+  }
+  if (k.unit === '%') return v.toFixed(d) + '%';
+  if (k.unit === 'x') return v.toFixed(d) + '×';
+  return Math.round(v).toLocaleString('en-US');
+}
+function delta(k) {
+  const diff = k.value - k.prev; const up = diff >= 0;
+  const txt = k.unit === '%' ? `${up ? '+' : '−'}${Math.abs(diff).toFixed(1)} pt` : `${up ? '+' : '−'}${Math.abs(diff / k.prev * 100).toFixed(1)}%`;
+  const good = (up && k.good === 'up') || (!up && k.good === 'down');
+  return { txt, cls: good ? 'good' : 'bad' };
+}
+function spark(k) {
+  const s = k.series.s.filter((_, i) => i % 2 === 1 || i === 29); const mn = Math.min(...s), mx = Math.max(...s);
+  const pts = s.map((v, i) => `${(i / (s.length - 1) * 64).toFixed(1)},${(18 - (v - mn) / (mx - mn || 1) * 16).toFixed(1)}`).join(' ');
+  const c = delta(k).cls === 'good' ? 'var(--li)' : 'var(--ro)';
+  return `<svg width="64" height="20" viewBox="0 0 64 20"><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" opacity=".85"/></svg>`;
+}
+
+/* ---------- state ---------- */
+const items = KPIS.map((k, i) => ({ ...k, series: makeSeries(k), unread: i < 4 || k.sev === 'high', pinned: k.id === 'rev', alert: false, applied: {}, log: baseLog(k.time) }));
+let current = items[0].id; let filter = 'all'; let query = '';
+function baseLog(t) {
+  const [h, m] = t.split(':').map(Number); const at = (off) => { const d = new Date(2027, 1, 18, h, m, 0); d.setSeconds(d.getSeconds() + off); return d.toTimeString().slice(0, 8); };
+  return [[at(-58), 'Queued', 'scheduled pull'], [at(-40), 'Pulled', 'rows from source'], [at(-28), 'Joined', 'pricing and region tables'], [at(-9), 'Analysed', 'trend, drivers, anomalies'], [at(0), 'Delivered', 'to the KPI inbox']];
+}
+const byId = (id) => items.find((x) => x.id === id);
+
+/* ---------- inbox ---------- */
+function visible() {
+  return items.filter((k) => (filter === 'all' || (filter === 'alerts' && k.sev === 'high') || (filter === 'unread' && k.unread) || (filter === 'pinned' && k.pinned)) &&
+    (!query || (k.name + ' ' + k.group + ' ' + k.subj).toLowerCase().includes(query)));
+}
+function itemHTML(k, i, arrive) {
+  const d = delta(k);
+  return `<button class="item${k.id === current ? ' on' : ''}${k.unread ? ' unread' : ''}${arrive ? ' arrive' : ''}" role="option" aria-selected="${k.id === current}" data-id="${k.id}" style="animation-delay:${arrive ? 0 : Math.min(i, 10) * 40}ms">
+    <span class="sev ${k.sev}"></span>
+    <div class="r1"><b>${k.name}</b>${k.pinned ? `<span class="pin">${ico('pin', 'width:12px;height:12px')}</span>` : ''}<time>${k.time}</time></div>
+    <div class="r2"><span class="val">${fmt(k, k.value, true)}</span><span class="delta ${d.cls}">${d.txt}</span>${spark(k)}</div>
+    <p class="subj">${k.subj}</p>
+    <div class="tags">${k.sev === 'high' ? '<span class="tag alert">Alert</span>' : ''}${k.dd ? '<span class="tag dd">Deep dive</span>' : ''}<span class="tag">${k.group}</span><span class="mono">${k.src}</span></div>
+  </button>`;
+}
+function renderList(arriveId) {
+  const v = visible();
+  $('#list').innerHTML = v.length ? v.map((k, i) => itemHTML(k, i, k.id === arriveId)).join('') : '<p class="empty">No reads match this filter.</p>';
+  counts();
+}
+function counts() {
+  const un = items.filter((k) => k.unread).length;
+  $('#unreadN').textContent = un; $('#unreadN').classList.toggle('hot', un > 0);
+  $('#pinN').textContent = items.filter((k) => k.pinned).length;
+  $('#inboxCount').textContent = `${items.length} reads · ${un} new`;
+}
+$('#list').addEventListener('click', (e) => { const b = e.target.closest('.item'); if (b) select(b.dataset.id); });
+$('#chips').addEventListener('click', (e) => {
+  const c = e.target.closest('.chip'); if (!c) return;
+  filter = c.dataset.f; $$('.chip').forEach((x) => x.classList.toggle('on', x === c)); renderList();
+});
+$('#q').addEventListener('input', (e) => { query = e.target.value.trim().toLowerCase(); renderList(); });
+
+/* ---------- reader ---------- */
+let renderToken = 0;
+function select(id, instant) {
+  current = id; const k = byId(id);
+  if (k.unread) { k.unread = false; }
+  $$('.item').forEach((el) => { const on = el.dataset.id === id; el.classList.toggle('on', on); el.setAttribute('aria-selected', on); if (on) el.classList.remove('unread'); });
+  const el = $(`.item[data-id="${id}"]`); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  counts(); renderActions(k);
+  const tok = ++renderToken;
+  $('#rbody').scrollTop = 0;
+  $('#rbody').innerHTML = `<div class="skel" style="height:64px;width:60%"></div><div class="skel" style="height:58px"></div><div class="skel" style="height:250px"></div><div class="skel" style="height:160px"></div>`;
+  setTimeout(() => { if (tok === renderToken) renderReader(k); }, instant ? 0 : 360);
+}
+function step(dir) {
+  const v = visible(); const i = v.findIndex((k) => k.id === current);
+  const n = v[Math.max(0, Math.min(v.length - 1, i + dir))]; if (n && n.id !== current) select(n.id);
+}
+function renderReader(k) {
+  const d = delta(k); const s = k.series.s;
+  const hi = Math.max(...s), lo = Math.min(...s);
+  $('#crumb').innerHTML = `KPI inbox / ${k.group} / <b>${k.name}</b>`;
+  $('#readby').textContent = `Read by Analyst agent · ${k.time}`;
+  // size the chart's coordinate space to its real width so axis text stays at its true size
+  CW = Math.max(420, Math.round($('#rbody').clientWidth - 48 - 34));
+  let i = 0; const dl = () => `style="animation-delay:${(i++) * 70}ms"`;
+  $('#rbody').innerHTML = `
+    <div class="hero rv" ${dl()}>
+      <div><span class="cap">${k.group}</span><h1>${k.name}</h1>
+        <div class="meta"><span>${ico('db')}${k.src}</span><span>${ico('rows')}${k.rows} rows scanned</span><span>${ico('clock')}Pulled ${k.time} · last 30 days</span></div></div>
+      <div class="big"><div class="num gtext" id="num">${fmt(k, k.prev)}</div><div class="sub"><span class="delta ${d.cls}">${d.txt}</span>vs last period</div></div>
+    </div>
+    <div class="stats rv" ${dl()}>
+      <div class="stat"><span class="cap">Last period</span><b>${fmt(k, k.prev)}</b></div>
+      <div class="stat"><span class="cap">Target</span><b>${fmt(k, k.target)}</b></div>
+      <div class="stat"><span class="cap">30-day high</span><b>${fmt(k, hi)}</b></div>
+      <div class="stat"><span class="cap">30-day low</span><b>${fmt(k, lo)}</b></div>
+    </div>
+    <div class="card rv" ${dl()}>
+      <div class="ch"><h3>Last 30 days</h3><span class="sp"></span><div class="legend"><span><i style="background:linear-gradient(90deg,var(--vi),var(--cy))"></i>This period</span><span><i style="background:rgba(255,255,255,.3)"></i>Last period</span><span><i style="background:var(--am)"></i>Target</span></div></div>
+      ${chartHTML(k)}
+    </div>
+    <div class="split">
+      <div class="card read rv" ${dl()}><div class="ch">${ico('sparkle', 'color:var(--vi)')}<h3>What the agent found</h3></div>
+        <p class="sum">${k.sum.split(' ').map((w, j) => `<span class="w" style="animation-delay:${400 + j * 18}ms">${w} </span>`).join('')}</p>
+        <ul class="finds">${k.finds.map(([t, x], j) => `<li style="animation-delay:${900 + j * 120}ms"><span class="fi ${t}">${ico(t)}</span><span>${x}</span></li>`).join('')}</ul>
+      </div>
+      <div class="card rv" ${dl()}><div class="ch"><h3>What drives the change</h3><span class="sp"></span><span class="cap">share</span></div>
+        <div class="drv">${k.drivers.map(([n, p], j) => `<div class="dr"><div class="dl"><span>${n}</span><b>${p}%</b></div><div class="bt"><i style="--w:${p}%;animation-delay:${500 + j * 120}ms"></i></div></div>`).join('')}</div>
+      </div>
+    </div>
+    <div class="split" style="margin-top:12px">
+      <div class="card rv" ${dl()}><div class="ch"><h3>Confidence and data quality</h3></div>
+        <div class="qual"><div class="ring"><svg viewBox="0 0 84 84"><circle class="bgc" cx="42" cy="42" r="34" pathLength="100"/><circle class="fgc" cx="42" cy="42" r="34" pathLength="100" style="--c:${k.conf}"/></svg><b>${k.conf}</b></div>
+          <div class="checks"><div class="ok">${ico('check')}Fresh: pulled ${k.time}</div><div class="ok">${ico('check')}Schema unchanged</div><div class="${k.conf < 82 ? 'warn' : 'ok'}">${ico(k.conf < 82 ? 'alert' : 'check')}${k.conf < 82 ? 'Small sample in one segment' : 'Nulls under 0.5%'}</div></div></div>
+      </div>
+      <div class="card rv" ${dl()}><div class="ch"><h3>Pull log</h3></div>
+        <div class="log">${k.log.map(([t, b, x], j) => `<div class="step" style="animation-delay:${600 + j * 90}ms"><time>${t}</time><span><b>${b}</b> ${x}</span></div>`).join('')}</div>
+      </div>
+    </div>`;
+  countUp($('#num'), k, k.prev, k.value);
+  wireChart(k);
+}
+function countUp(el, k, from, to) {
+  const t0 = performance.now(), dur = 1100;
+  (function f(t) { const p = Math.min(1, (t - t0) / dur); const e = 1 - Math.pow(1 - p, 4); el.textContent = fmt(k, from + (to - from) * e); if (p < 1) requestAnimationFrame(f); })(t0);
+}
+
+/* chart */
+let CW = 800; const CH = 230, PL = 52, PR = 12, PT = 14, PB = 26;
+function scale(k) {
+  const all = [...k.series.s, ...k.series.prev, k.target]; let mn = Math.min(...all), mx = Math.max(...all); const pad = (mx - mn) * .12 || 1; mn -= pad; mx += pad;
+  return { x: (i) => PL + i / 29 * (CW - PL - PR), y: (v) => PT + (1 - (v - mn) / (mx - mn)) * (CH - PT - PB), mn, mx };
+}
+function chartHTML(k) {
+  const { x, y, mn, mx } = scale(k); const s = k.series.s;
+  const line = s.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  const pv = k.series.prev.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  const area = `${line}L${x(29)},${CH - PB}L${x(0)},${CH - PB}Z`;
+  const grid = [0, 1, 2, 3].map((g) => { const v = mn + (mx - mn) * (g + .5) / 4; return `<line class="gl" x1="${PL}" x2="${CW - PR}" y1="${y(v)}" y2="${y(v)}"/><text x="${PL - 8}" y="${y(v) + 3}" text-anchor="end">${fmt(k, v, true)}</text>`; }).join('');
+  const xl = [0, 6, 12, 18, 24, 29].map((i) => `<text x="${x(i)}" y="${CH - 6}" text-anchor="middle">${DATES[i]}</text>`).join('');
+  const an = k.series.anomaly;
+  const anm = an >= 0 ? `<circle class="anr" cx="${x(an)}" cy="${y(s[an])}" r="5"/><circle class="an" cx="${x(an)}" cy="${y(s[an])}" r="4.5"/>` : '';
+  const anl = an >= 0 ? `<span class="anlabel" style="left:${x(an) / CW * 100}%;top:${y(s[an]) / CH * 100}%">${k.shape === 'spike' ? 'Outlier' : 'Change point'} · ${DATES[an]}</span>` : '';
+  return `<div class="chart" id="chart"><svg viewBox="0 0 ${CW} ${CH}" preserveAspectRatio="none" role="img" aria-label="${k.name}, last 30 days">
+    <defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#9b7bff"/><stop offset=".65" stop-color="#2fd8f0"/><stop offset="1" stop-color="#b6f24a"/></linearGradient>
+    <linearGradient id="ag" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#2fd8f0" stop-opacity=".28"/><stop offset="1" stop-color="#9b7bff" stop-opacity="0"/></linearGradient></defs>
+    ${grid}${xl}<line class="tg" x1="${PL}" x2="${CW - PR}" y1="${y(k.target)}" y2="${y(k.target)}"/>
+    <path class="pv" d="${pv}"/><path class="ar" d="${area}" fill="url(#ag)"/><path class="ln" d="${line}" pathLength="1"/>${anm}
+    <line class="xh" id="xh" y1="${PT}" y2="${CH - PB}"/><circle class="hd" id="hd" r="5"/>
+    <rect id="hit" x="${PL}" y="0" width="${CW - PL - PR}" height="${CH}" fill="transparent"/></svg>${anl}<div class="tip" id="tip"></div></div>`;
+}
+function wireChart(k) {
+  const c = $('#chart'); const svg = $('svg', c); const { x, y } = scale(k); const s = k.series.s;
+  svg.addEventListener('pointermove', (e) => {
+    const r = svg.getBoundingClientRect(); const vx = (e.clientX - r.left) / r.width * CW;
+    const i = Math.max(0, Math.min(29, Math.round((vx - PL) / (CW - PL - PR) * 29)));
+    $('#xh').setAttribute('x1', x(i)); $('#xh').setAttribute('x2', x(i));
+    $('#hd').setAttribute('cx', x(i)); $('#hd').setAttribute('cy', y(s[i]));
+    const tip = $('#tip'); tip.style.left = (x(i) / CW * 100) + '%'; tip.style.top = (y(s[i]) / CH * r.height - 8) + 'px';
+    tip.innerHTML = `<small>${DATES[i]}</small><b>${fmt(k, s[i])}</b> <small style="display:inline">· last ${fmt(k, k.series.prev[i])}</small>`;
+    c.classList.add('hover');
+  });
+  svg.addEventListener('pointerleave', () => c.classList.remove('hover'));
+}
+
+/* ---------- actions panel ---------- */
+function renderActions(k) {
+  $('#sugs').innerHTML = k.recs.map(([t, s], i) => `<button class="sug${k.applied[i] ? ' done' : ''}" style="animation-delay:${i * 80}ms" onclick="applySug(${i})"><b>${t}</b><small>${s}</small><span class="go">${ico('arrow')}</span></button>`).join('');
+  $('#abPin span').textContent = k.pinned ? 'Unpin from watchlist' : 'Pin to watchlist';
+  $('#abPin').classList.toggle('active', k.pinned);
+  $('#abAlert span').textContent = k.alert ? 'Alert is on' : 'Create alert';
+  $('#abAlert').classList.toggle('active', k.alert);
+}
+function applySug(i) {
+  const k = byId(current); if (k.applied[i]) return; k.applied[i] = true; renderActions(k);
+  toast(`Queued: ${k.recs[i][0]}`);
+  addTask(`Apply: ${k.recs[i][0]}`, null, 2400);
+}
+let scanning = false;
+async function act(a) {
+  const k = byId(current);
+  if (a === 'pull') {
+    if (scanning) return; scanning = true;
+    const sc = $('#scan'); sc.classList.add('on'); $('#scanT').textContent = `Pulling ${k.src}`;
+    const steps = [['Connecting', 15], [`Reading ${k.rows} rows`, 55], ['Joining pricing and region tables', 78], ['Analysing', 100]];
+    for (const [t, p] of steps) { $('#scanS').textContent = t; $('#scanBar').style.width = p + '%'; await sleep(650); }
+    const nudge = (k.value - k.prev) * .03 * (Math.random() > .5 ? 1 : -1);
+    k.value = +(k.value + nudge).toFixed(k.dec); k.series = makeSeries(k); k.series.s[29] = k.value;
+    const now = new Date(); k.time = now.toTimeString().slice(0, 5); k.log = baseLog(k.time);
+    sc.classList.remove('on'); $('#scanBar').style.width = '0';
+    renderList(); select(k.id, true); toast(`Fresh pull: ${k.name} is ${fmt(k, k.value)}`);
+    scanning = false;
+  } else if (a === 'dive') {
+    addTask(`Deep dive: ${k.name}`, { ...k, id: k.id + '-dd' + Date.now(), name: 'Deep dive · ' + k.name, dd: true, sev: k.sev === 'high' ? 'med' : 'low',
+      subj: `Split by plan, region and channel. ${k.drivers[0][0]} is the main driver at ${k.drivers[0][1]}%.`,
+      sum: `Deep dive on ${k.name.toLowerCase()}. ` + k.sum }, 7000);
+    toast(`Deep dive queued for ${k.name}`);
+  } else if (a === 'pin') { k.pinned = !k.pinned; renderActions(k); renderList(); toast(k.pinned ? 'Pinned to watchlist' : 'Removed from watchlist'); }
+  else if (a === 'alert') { k.alert = !k.alert; renderActions(k); toast(k.alert ? `Alert set on ${k.name}` : 'Alert removed'); }
+  else toast({ assign: 'Assigning is design only', export: 'Export is design only', share: 'Sharing is design only', snooze: `${k.name} snoozed for 24 h (design only)` }[a]);
+}
+
+/* ---------- background agent ---------- */
+const queue = [];
+let runs = 0; let auto = true; let nextIn = 892;
+function addTask(label, kpi, dur) { queue.push({ label, kpi, dur, p: 0 }); renderQueue(); }
+let qKey = null;
+function renderQueue() {
+  // rebuild only when the set of tasks changes, so the enter animation does not restart on every tick
+  const key = queue.map((q) => q.label).join('|');
+  if (key === qKey) {
+    $$('#queue .q').forEach((el, i) => { const q = queue[i]; el.classList.toggle('waiting', i > 1); $('b', el).textContent = i > 1 ? 'queued' : Math.round(q.p) + '%'; $('i', el).style.width = q.p + '%'; });
+  } else {
+    qKey = key;
+    $('#queue').innerHTML = queue.length ? queue.map((q, i) => `<div class="q${i > 1 ? ' waiting' : ''}"><div class="ql"><span>${esc(q.label)}</span><b>${i > 1 ? 'queued' : Math.round(q.p) + '%'}</b></div><div class="track"><i style="width:${q.p}%"></i></div></div>`).join('') : '<p class="empty" style="padding:12px">The queue is empty. The next pull is on schedule.</p>';
+  }
+  $('#qCount').textContent = queue.length ? `${queue.length} running` : '';
+  const ag = $('#agent'); const busy = queue.length && auto;
+  ag.classList.toggle('idle', !busy);
+  $('#agentState').textContent = !auto ? 'Paused' : busy ? queue[0].label : 'Waiting for next pull';
+}
+PENDING.forEach((k, i) => addTask(`Pull ${k.src}`, { ...k }, [9000, 15000, 13000][i]));
+setInterval(() => {
+  if (!auto) return;
+  // two tasks run at once; the rest wait
+  for (let i = 0; i < Math.min(2, queue.length); i++) {
+    const q = queue[i]; q.p = Math.min(100, q.p + 250 / q.dur * 100);
+  }
+  const done = queue.filter((q) => q.p >= 100);
+  done.forEach((q) => { queue.splice(queue.indexOf(q), 1); finish(q); });
+  renderQueue();
+  nextIn = Math.max(0, nextIn - .25);
+  $('#nextPull').textContent = `${String(Math.floor(nextIn / 60)).padStart(2, '0')}:${String(Math.floor(nextIn % 60)).padStart(2, '0')}`;
+  $('#nextBar').style.width = (100 - nextIn / 900 * 100) + '%';
+}, 250);
+function finish(q) {
+  runs++; $('#runN').textContent = runs;
+  if (!q.kpi) { toast(`Done: ${q.label.replace(/^Apply: /, '')}`); return; }
+  const k = { ...q.kpi, time: new Date().toTimeString().slice(0, 5), unread: true, pinned: false, alert: false, applied: {} };
+  k.series = makeSeries(k); k.log = baseLog(k.time);
+  items.unshift(k); renderList(k.id);
+  const n = $('#unreadN'); n.classList.remove('bump'); void n.offsetWidth; n.classList.add('bump');
+  toast(`New read: ${k.name}`);
+}
+
+/* ---------- menu + settings ---------- */
+function moveMind() { const on = $('.mi.on'); $('#mind').style.top = on.offsetTop + 'px'; }
+$('#menu').addEventListener('click', (e) => {
+  const b = e.target.closest('.mi'); if (!b) return;
+  $$('.mi').forEach((x) => x.classList.toggle('on', x === b)); moveMind();
+  if (b.dataset.m === 'watch') { $$('.chip').forEach((x) => x.classList.toggle('on', x.dataset.f === 'pinned')); filter = 'pinned'; renderList(); }
+  else if (b.dataset.m === 'inbox') { $$('.chip').forEach((x) => x.classList.toggle('on', x.dataset.f === 'all')); filter = 'all'; renderList(); }
+  else toast(`${b.textContent.replace(/\d+$/, '').trim()} is design only`);
+});
+function sw(el, fn) { el.addEventListener('click', () => { const on = el.getAttribute('aria-checked') !== 'true'; el.setAttribute('aria-checked', on); fn(on); }); }
+sw($('#swAuto'), (on) => { auto = on; renderQueue(); toast(on ? 'Auto-pull is on' : 'Auto-pull paused. The agent finishes nothing new.'); });
+sw($('#swFx'), (on) => { document.documentElement.classList.toggle('nofx', !on); });
+
+/* ---------- command palette ---------- */
+let pOpts = [], pSel = 0;
+const ACTIONS = [['Re-run pull', 'pull', 'refresh'], ['Queue deep dive', 'dive', 'dive'], ['Create alert', 'alert', 'bell'], ['Pin to watchlist', 'pin', 'pin'], ['Export PDF / CSV', 'export', 'down']];
+function openPal() { $('#scrim').classList.add('on'); $('#pq').value = ''; pSel = 0; renderPal(); setTimeout(() => $('#pq').focus(), 30); }
+function closePal() { $('#scrim').classList.remove('on'); }
+function renderPal() {
+  const q = $('#pq').value.toLowerCase();
+  pOpts = [...items.map((k) => ({ t: k.name, s: k.group, i: 'inbox', run: () => select(k.id) })), ...ACTIONS.map(([t, a, i]) => ({ t, s: 'Action', i, run: () => act(a) }))].filter((o) => o.t.toLowerCase().includes(q));
+  pSel = Math.min(pSel, Math.max(0, pOpts.length - 1));
+  $('#pres').innerHTML = pOpts.map((o, i) => `<button class="po${i === pSel ? ' sel' : ''}" data-i="${i}">${ico(o.i)}${esc(o.t)}<small>${o.s}</small></button>`).join('') || '<p class="empty">No matches.</p>';
+}
+$('#pq').addEventListener('input', () => { pSel = 0; renderPal(); });
+$('#pres').addEventListener('click', (e) => { const b = e.target.closest('.po'); if (b) { closePal(); pOpts[+b.dataset.i].run(); } });
+$('#scrim').addEventListener('click', (e) => { if (e.target.id === 'scrim') closePal(); });
+$('#pq').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pSel = (pSel + (e.key === 'ArrowDown' ? 1 : -1) + pOpts.length) % pOpts.length; renderPal(); $('.po.sel')?.scrollIntoView({ block: 'nearest' }); }
+  else if (e.key === 'Enter' && pOpts[pSel]) { closePal(); pOpts[pSel].run(); }
+  else if (e.key === 'Escape') closePal();
+});
+
+/* ---------- keys ---------- */
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#scrim').classList.contains('on') ? closePal() : openPal(); return; }
+  if (e.target.closest('input')) { if (e.key === 'Escape') e.target.blur(); return; }
+  if ($('#scrim').classList.contains('on')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'j' || e.key === 'ArrowDown') { e.preventDefault(); step(1); }
+  else if (k === 'k' || e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
+  else if (k === 'r') act('pull'); else if (k === 'd') act('dive'); else if (k === 'p') act('pin'); else if (k === 'a') act('alert');
+  else if (e.key === '/') { e.preventDefault(); $('#q').focus(); }
+});
+
+/* ---------- toast ---------- */
+let tt; function toast(t) { $('#toastT').textContent = t; const el = $('#toast'); el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), 2400); }
+
+/* ---------- cursor spotlight ---------- */
+document.addEventListener('pointermove', (e) => {
+  const g = e.target.closest && e.target.closest('.glass'); if (!g) return;
+  const r = g.getBoundingClientRect(); g.style.setProperty('--mx', (e.clientX - r.left) + 'px'); g.style.setProperty('--my', (e.clientY - r.top) + 'px');
+});
+
+/* ---------- particles ---------- */
+(function particles() {
+  const cv = $('#fx'); const cx = cv.getContext('2d'); let W, H, dpr; const P = [];
+  function size() { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; cx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  size(); addEventListener('resize', size);
+  for (let i = 0; i < 70; i++) P.push({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - .5) * .18, vy: (Math.random() - .5) * .18, r: Math.random() * 1.4 + .3, c: ['155,123,255', '47,216,240', '182,242,74'][i % 3] });
+  (function f() {
+    if (!document.documentElement.classList.contains('nofx')) {
+      cx.clearRect(0, 0, W, H);
+      for (const p of P) {
+        p.x = (p.x + p.vx + W) % W; p.y = (p.y + p.vy + H) % H;
+        cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, 7); cx.fillStyle = `rgba(${p.c},.55)`; cx.fill();
+      }
+      for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
+        const a = P[i], b = P[j], d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d < 120) { cx.strokeStyle = `rgba(${a.c},${(1 - d / 120) * .12})`; cx.lineWidth = .6; cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y); cx.stroke(); }
+      }
+    }
+    requestAnimationFrame(f);
+  })();
+})();
+
+/* ---------- start ---------- */
+renderList(); select(current, true); renderQueue(); moveMind();
+let rsz; addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(() => { moveMind(); renderReader(byId(current)); }, 250); });
+document.fonts && document.fonts.ready.then(moveMind);
+</script>
+</body>
+</html>

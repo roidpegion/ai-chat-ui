@@ -8,6 +8,7 @@ Design prototypes for Lumen, a dark work assistant. Everything here is design on
 |---|---|
 | `assistant.html` | The current direction: an assistant that reads Outlook, Teams and the calendar. Items can open as an inline preview or in a reader panel that grows out of the card. |
 | `concepts.html` | The earlier chat-style prototype with the same Graphite Sand look, kept for reference. |
+| `data-workbench.html` | Prism Bench, a data workbench in its own bold look (violet, cyan and lime aurora, glass panels). An analyst agent works in the background, with no chat: it pulls data, analyses it and drops reads into a KPI inbox. Layout: menu and settings, KPI inbox, analysis reader, action menu. Keys: J/K, R, D, P, A, /, Ctrl K. |
 | `canvas-chat.html` | Chat beside a shared document. Select a paragraph to tighten, expand or ask about it; every edit makes a version you can view or restore. |
 | `voice.html` | Voice mode: a living orb shows listening, thinking, speaking and muted, with live captions, a transcript drawer and an end-of-call summary. Scripted, no microphone. Keys: Space, P, C, T, Esc. |
 | `group-chat.html` | Team chat with the assistant as a room member. Type @ to mention; @Lumen answers, and its summaries can be added to the room brief (decisions, action items, files). |

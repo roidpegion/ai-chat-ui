@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Albedo - code review workbench</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+@property --a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+:root {
+  --bg: #000; --p1: rgba(8, 8, 8, .56); --p2: #0e0e0e; --p3: #151515; --p4: #222;
+  --line: #1c1c1c; --line2: #2a2a2a; --line3: #3a3a3a;
+  --ink: #ededed; --ink2: #a1a1a1; --ink3: #6e6e6e; --ink4: #444;
+  --white: #fff; --red: #ff5f56; --amber: #f5b84b;
+  --ui: "Geist", "Segoe UI", system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, Consolas, monospace;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 400 13px/1.5 var(--ui); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+code { font-family: var(--mono); }
+svg { display: block; }
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-thumb { background: #262626; border-radius: 3px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- white light ---------- */
+.sky { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+.sky .dots { position: absolute; inset: 0; background: radial-gradient(rgba(255, 255, 255, .09) 1px, transparent 1px) 0 0 / 22px 22px; -webkit-mask: radial-gradient(ellipse 70% 60% at 50% 0%, #000, transparent 75%); mask: radial-gradient(ellipse 70% 60% at 50% 0%, #000, transparent 75%); }
+.sky .halo { position: absolute; left: 50%; top: -45vh; width: 100vw; height: 95vh; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 255, .5), rgba(255, 255, 255, .12) 55%, transparent); filter: blur(10px); animation: breathe 9s ease-in-out infinite; }
+.sky .beam { position: absolute; left: 50%; top: -12vh; width: 150vw; height: 130vh; margin-left: -75vw; transform-origin: 50% 0; background: conic-gradient(from 180deg at 50% 0%, transparent 152deg, rgba(255, 255, 255, .12) 166deg, rgba(255, 255, 255, .34) 178deg, rgba(255, 255, 255, .12) 190deg, transparent 204deg); filter: blur(18px); animation: sway 16s ease-in-out infinite alternate; }
+.sky .beam.b2 { animation-duration: 23s; animation-direction: alternate-reverse; opacity: .6; }
+@keyframes sway { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+@keyframes breathe { 50% { opacity: .65; } }
+.sky .src { position: absolute; left: 25%; right: 25%; top: 0; height: 1px; background: linear-gradient(90deg, transparent, #fff 30%, #fff 70%, transparent); box-shadow: 0 0 30px 6px rgba(255, 255, 255, .35), 0 0 120px 30px rgba(255, 255, 255, .12); }
+.grain { position: fixed; inset: -50%; pointer-events: none; z-index: 60; opacity: .05; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); animation: grain 1s steps(4) infinite; }
+@keyframes grain { 25% { transform: translate(-3%, 2%); } 50% { transform: translate(2%, -3%); } 75% { transform: translate(-2%, -2%); } }
+
+/* ---------- frame ---------- */
+.app { position: relative; z-index: 1; height: 100vh; display: grid; grid-template-columns: 228px 352px minmax(0, 1fr) 276px; gap: 10px; padding: 10px; }
+.col { position: relative; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; border-top-color: #333; background: linear-gradient(180deg, rgba(255, 255, 255, .045), transparent 140px), var(--p1); backdrop-filter: blur(22px) saturate(1.2); -webkit-backdrop-filter: blur(22px) saturate(1.2);
+  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, .9), inset 0 1px 0 rgba(255, 255, 255, .06); animation: rise .9s var(--ease) both; }
+.col:nth-child(2) { animation-delay: .06s; } .col:nth-child(3) { animation-delay: .12s; } .col:nth-child(4) { animation-delay: .18s; }
+.col::before { content: ""; position: absolute; left: 10%; right: 10%; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent); z-index: 3; }
+.col::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 4; background: radial-gradient(420px circle at var(--mx, -999px) var(--my, -999px), rgba(255, 255, 255, .045), transparent 60%); }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes fade { from { opacity: 0; transform: translateY(6px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+.chead { display: flex; align-items: center; gap: 8px; padding: 16px 16px 12px; }
+.chead h2 { font: 600 14px var(--ui); letter-spacing: -.01em; }
+.chead .n { font: 500 11px var(--mono); color: var(--ink3); }
+.sp { flex: 1; }
+.cap { font: 500 11px var(--mono); color: var(--ink3); padding: 14px 16px 7px; letter-spacing: .02em; }
+.ib { width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--line2); border-radius: 7px; color: var(--ink2); transition: color .2s, border-color .2s, background .2s; }
+.ib:hover { color: var(--white); border-color: var(--line3); background: var(--p3); }
+.ib svg { width: 14px; height: 14px; }
+kbd { font: 500 10px var(--mono); color: var(--ink3); border: 1px solid var(--line2); border-bottom-width: 2px; padding: 0 5px; border-radius: 4px; }
+.beamb::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: conic-gradient(from var(--a), transparent 0 72%, rgba(255, 255, 255, .15) 80%, #fff 90%, transparent 96%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: trace 3.2s linear infinite; }
+@keyframes trace { to { --a: 360deg; } }
+.shim { background: linear-gradient(90deg, var(--ink3) 0%, var(--ink3) 35%, #fff 50%, var(--ink3) 65%, var(--ink3) 100%) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shim 2.4s linear infinite; }
+@keyframes shim { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+
+/* ---------- left ---------- */
+.brand { display: flex; align-items: center; gap: 10px; padding: 16px 16px 6px; }
+.brand svg { width: 28px; height: 28px; flex: none; filter: drop-shadow(0 0 8px rgba(255, 255, 255, .45)); }
+.brand b { display: block; font: 600 16px/1.1 var(--ui); letter-spacing: -.02em; }
+.brand small { display: block; color: var(--ink3); font: 400 11.5px var(--mono); margin-top: 2px; }
+.ws { margin: 8px 12px 2px; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--line2); border-radius: 8px; background: rgba(255, 255, 255, .02); font: 500 12px var(--mono); color: var(--ink2); }
+.ws i { width: 16px; height: 16px; border-radius: 50%; background: conic-gradient(from 210deg, #fff, #555, #fff); flex: none; }
+.ws span:last-child { margin-left: auto; color: var(--ink3); }
+.menu { position: relative; padding: 8px 8px 0; display: flex; flex-direction: column; gap: 1px; }
+.mi { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; color: var(--ink2); font-weight: 500; text-align: left; transition: color .2s; }
+.mi:hover { color: var(--white); }
+.mi.on { color: var(--white); }
+.mi svg { width: 16px; height: 16px; flex: none; }
+.mi .n { margin-left: auto; font: 500 11px var(--mono); color: var(--ink3); }
+.mi .n.hot { color: var(--white); text-shadow: 0 0 10px rgba(255, 255, 255, .8); }
+.mpill { position: absolute; left: 8px; right: 8px; top: 0; height: 36px; border-radius: 8px; background: rgba(255, 255, 255, .06); border: 1px solid var(--line2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); transition: transform .5s var(--spring), height .4s var(--ease); }
+.srow { display: flex; align-items: center; gap: 10px; padding: 7px 16px; color: var(--ink2); }
+.srow > svg { width: 15px; height: 15px; flex: none; color: var(--ink3); }
+.srow .v { margin-left: auto; font: 500 11px var(--mono); color: var(--ink); }
+.tg { margin-left: auto; width: 30px; height: 18px; border-radius: 9px; background: var(--p4); border: 1px solid var(--line2); position: relative; flex: none; transition: background .25s, border-color .25s, box-shadow .25s; }
+.tg::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--ink3); transition: transform .4s var(--spring), background .2s; }
+.tg.on { background: #fff; border-color: #fff; box-shadow: 0 0 14px rgba(255, 255, 255, .35); }
+.tg.on::after { transform: translateX(12px); background: #000; }
+.mseg { margin-left: auto; display: flex; border: 1px solid var(--line2); border-radius: 6px; padding: 1px; }
+.mseg button { font: 500 10px var(--mono); padding: 2px 5px; border-radius: 4px; color: var(--ink3); transition: background .2s, color .2s; }
+.mseg button.on { background: #fff; color: #000; }
+.agent { position: relative; margin: auto 10px 10px; padding: 14px; border: 1px solid var(--line2); border-radius: 10px; background: radial-gradient(120% 90% at 20% 0%, rgba(255, 255, 255, .07), rgba(255, 255, 255, .01) 60%), #070707; }
+.agent .top { display: flex; align-items: center; gap: 12px; }
+.orb { position: relative; width: 54px; height: 54px; flex: none; perspective: 160px; }
+.orb .core { position: absolute; inset: 15px; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #fff, #e6e6e6 35%, #8c8c8c 72%, #2e2e2e); box-shadow: 0 0 18px rgba(255, 255, 255, .55), 0 0 44px rgba(255, 255, 255, .22); animation: pulse 2.6s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 10px rgba(255, 255, 255, .35), 0 0 26px rgba(255, 255, 255, .12); transform: scale(.94); } }
+.orb .ring { position: absolute; inset: 3px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .32); animation: orbit 5s linear infinite; }
+.orb .ring.r2 { inset: 7px; animation-duration: 7.5s; animation-name: orbit2; border-color: rgba(255, 255, 255, .2); }
+.orb .ring::after { content: ""; position: absolute; top: -2px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px #fff; }
+@keyframes orbit { from { transform: rotateX(68deg) rotateZ(0); } to { transform: rotateX(68deg) rotateZ(360deg); } }
+@keyframes orbit2 { from { transform: rotateY(64deg) rotateZ(0); } to { transform: rotateY(64deg) rotateZ(-360deg); } }
+.orb.flare .core { animation: flare 1.3s var(--ease); }
+@keyframes flare { 25% { transform: scale(1.35); box-shadow: 0 0 30px #fff, 0 0 80px rgba(255, 255, 255, .6); } }
+.agent .who { display: flex; align-items: center; gap: 8px; }
+.agent .who b { font: 600 14px var(--ui); }
+.agent .st { font: 500 10px var(--mono); color: var(--ink2); padding: 1px 6px; border: 1px solid var(--line2); border-radius: 10px; }
+.agent .task { font-size: 12px; line-height: 1.4; margin-top: 4px; min-height: 34px; }
+.bar { height: 2px; background: var(--p4); border-radius: 2px; margin-top: 12px; position: relative; overflow: hidden; }
+.bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #fff; box-shadow: 0 0 10px #fff; border-radius: 2px; transition: width .25s linear; }
+.agent .meta { display: flex; justify-content: space-between; margin-top: 9px; font: 400 10.5px var(--mono); color: var(--ink3); }
+.agent .meta b { color: var(--ink2); font-weight: 500; }
+
+/* ---------- inbox ---------- */
+.seg { position: relative; margin: 0 12px 10px; display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line2); border-radius: 9px; padding: 2px; background: rgba(255, 255, 255, .015); }
+.seg button { position: relative; z-index: 1; padding: 5px 0; font-weight: 500; font-size: 12px; color: var(--ink3); transition: color .25s; }
+.seg button.on { color: #000; }
+.knob { position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / 4); border-radius: 7px; background: #fff; box-shadow: 0 0 18px rgba(255, 255, 255, .3); transition: transform .5s var(--spring); }
+.list { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+.pr { position: relative; flex: none; width: 100%; text-align: left; padding: 12px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--p2); transition: border-color .2s, background .2s, transform .3s var(--ease); }
+.pr:hover { border-color: var(--line2); background: #121212; }
+.pr.on { border-color: var(--line3); background: linear-gradient(180deg, #171717, #0f0f0f); box-shadow: 0 10px 30px -12px rgba(255, 255, 255, .14); }
+.pr.rise { animation: fade .55s var(--ease) both; }
+.pr.shift { animation: shift .6s var(--ease) both; }
+@keyframes shift { from { transform: translateY(-46px); } }
+.pr.arrive { animation: arrive .9s var(--ease) both; }
+@keyframes arrive { 0% { opacity: 0; transform: translateY(-10px) scale(.97); filter: blur(6px) brightness(3); box-shadow: 0 0 0 1px #fff, 0 0 40px rgba(255, 255, 255, .6); } 100% { box-shadow: none; } }
+.pr.merged { opacity: .55; }
+.r1 { display: flex; align-items: center; gap: 6px; font: 400 11px var(--mono); color: var(--ink3); }
+.r1 .num { color: var(--ink2); }
+.r1 .risk { display: inline-flex; align-items: center; gap: 4px; }
+.r1 .risk::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--ink3); }
+.r1 .risk.high::before { background: var(--red); box-shadow: 0 0 6px var(--red); }
+.r1 .risk.med::before { background: var(--amber); }
+.newtag { font: 600 9px var(--mono); letter-spacing: .06em; color: #000; background: #fff; padding: 0 5px; border-radius: 4px; box-shadow: 0 0 10px rgba(255, 255, 255, .6); }
+.pr h4 { font: 600 13.5px/1.35 var(--ui); margin: 6px 0 4px; letter-spacing: -.01em; color: var(--white); }
+.pr .by { display: flex; align-items: center; gap: 6px; font: 400 11px var(--mono); color: var(--ink3); min-width: 0; }
+.pr .by span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.av { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; flex: none; font: 600 8px var(--mono); color: #000; background: linear-gradient(135deg, #fff, #9a9a9a); }
+.pr .take { color: var(--ink2); font-size: 12px; line-height: 1.45; margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.r3 { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.dots { display: flex; gap: 3px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: #fff; opacity: .85; }
+.dots i.fail { background: var(--red); opacity: 1; }
+.dots i.warn { background: var(--amber); opacity: 1; }
+.dots i.wait, .dots i.run { background: none; border: 1px solid var(--ink3); }
+.stats { margin-left: auto; font: 500 11px var(--mono); color: var(--ink3); }
+.stats b { color: var(--ink); font-weight: 500; }
+.pill { font: 500 11px var(--ui); padding: 2px 8px; border-radius: 20px; border: 1px solid var(--line2); color: var(--ink2); display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.pill::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.pill.review { color: var(--white); border-color: var(--line3); }
+.pill.changes { color: var(--amber); border-color: rgba(245, 184, 75, .3); }
+.pill.blocked { color: var(--red); border-color: rgba(255, 95, 86, .3); }
+.pill.ready, .pill.approved { color: #000; background: #fff; border-color: #fff; box-shadow: 0 0 14px rgba(255, 255, 255, .3); }
+.pill.merged { color: var(--ink3); }
+.empty { color: var(--ink3); font: 400 12px var(--mono); text-align: center; padding: 40px 10px; }
+
+/* ---------- reader ---------- */
+.rtop { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.crumb { font: 400 11.5px var(--mono); color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.crumb b { color: var(--white); font-weight: 500; }
+#rscroll { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 22px 30px; position: relative; }
+.rv { animation: fade .6s var(--ease) both; }
+.rhead .r1 { gap: 8px; }
+.rhead h1 { font: 600 27px/1.15 var(--ui); letter-spacing: -.035em; margin: 10px 0 9px; text-wrap: balance; background: linear-gradient(180deg, #fff 30%, #9c9c9c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font: 400 12px var(--ui); color: var(--ink3); }
+.rmeta b { color: var(--ink); font-weight: 500; }
+.rmeta code { font-size: 11px; color: var(--ink2); background: var(--p3); border: 1px solid var(--line2); padding: 1px 6px; border-radius: 5px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 18px; }
+.tile { position: relative; padding: 12px 13px; border: 1px solid var(--line); border-radius: 10px; background: linear-gradient(180deg, #111, #0b0b0b); overflow: hidden; }
+.tile .k { font: 400 11px var(--mono); color: var(--ink3); }
+.tile b { display: block; font: 600 22px/1.1 var(--ui); letter-spacing: -.03em; margin-top: 7px; font-variant-numeric: tabular-nums; }
+.tile b { white-space: nowrap; }
+.tile b .dl { color: var(--ink3); font-size: 15px; letter-spacing: -.01em; }
+.tile small { display: block; font: 400 11px var(--ui); color: var(--ink3); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile.red b { color: var(--red); } .tile.amber b { color: var(--amber); }
+.tile.glow b { text-shadow: 0 0 18px rgba(255, 255, 255, .45); }
+.segm { display: flex; gap: 3px; margin-top: 8px; }
+.segm i { flex: 1; height: 3px; border-radius: 2px; background: var(--p4); }
+.segm i.on { background: #fff; box-shadow: 0 0 8px rgba(255, 255, 255, .7); animation: segon .5s var(--ease) both; }
+.tile.red .segm i.on { background: var(--red); box-shadow: 0 0 8px rgba(255, 95, 86, .6); }
+@keyframes segon { from { transform: scaleX(0); } }
+.box { position: relative; margin-top: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: rgba(12, 12, 12, .8); }
+.bh { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; min-width: 0; }
+.bh h3 { font: 600 13px var(--ui); letter-spacing: -.01em; white-space: nowrap; }
+.bh .note { font: 400 11px var(--mono); color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bh .mini { width: 18px; height: 18px; border-radius: 50%; flex: none; background: radial-gradient(circle at 38% 32%, #fff, #bbb 45%, #444); box-shadow: 0 0 10px rgba(255, 255, 255, .5); }
+.summary { font-size: 14.5px; line-height: 1.65; color: var(--ink); min-height: 4.9em; }
+.typing::after { content: ""; display: inline-block; width: 2px; height: 15px; margin-left: 2px; vertical-align: -2px; background: #fff; box-shadow: 0 0 8px #fff; animation: blink .8s steps(2) infinite; }
+.typing.done::after { display: none; }
+@keyframes blink { 50% { opacity: 0; } }
+.conf { display: flex; align-items: center; gap: 10px; margin-top: 12px; font: 400 11px var(--mono); color: var(--ink3); }
+.conf b { color: var(--ink); font-weight: 500; }
+.meter { flex: 1; height: 2px; background: var(--p4); border-radius: 2px; position: relative; }
+.meter i { position: absolute; left: 0; top: 0; bottom: 0; background: #fff; box-shadow: 0 0 10px #fff; border-radius: 2px; transform-origin: left; animation: segon 1.2s var(--ease) .3s both; }
+
+.pipe { display: flex; align-items: flex-start; }
+.pn { width: 58px; flex: none; text-align: center; animation: fade .5s var(--ease) both; }
+.pn .pd { width: 28px; height: 28px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line3); background: #0a0a0a; position: relative; transition: background .3s, border-color .3s, box-shadow .3s; }
+.pn .pd svg { width: 13px; height: 13px; }
+.pn.pass .pd { background: #fff; border-color: #fff; color: #000; box-shadow: 0 0 14px rgba(255, 255, 255, .35); }
+.pn.fail .pd { border-color: var(--red); color: var(--red); box-shadow: 0 0 14px rgba(255, 95, 86, .3); }
+.pn.warn .pd { border-color: var(--amber); color: var(--amber); }
+.pn.wait .pd { border-style: dashed; color: var(--ink3); }
+.pn.run .pd { border-color: var(--line2); }
+.pn.run .pd::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; border: 1.5px solid transparent; border-top-color: #fff; animation: spin .7s linear infinite; filter: drop-shadow(0 0 4px #fff); }
+.pn b { display: block; font: 500 11.5px var(--ui); margin-top: 8px; color: var(--ink); }
+.pn small { display: block; font: 400 10px/1.3 var(--mono); color: var(--ink3); margin-top: 2px; }
+.pn.fail small { color: var(--red); } .pn.warn small { color: var(--amber); }
+.conn { flex: 1; min-width: 6px; height: 1px; margin-top: 14px; background: var(--line2); position: relative; overflow: hidden; }
+.conn.done { background: linear-gradient(90deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .3)); }
+.conn.flow::after { content: ""; position: absolute; top: 0; bottom: 0; width: 50%; background: linear-gradient(90deg, transparent, #fff, transparent); animation: flow 1s linear infinite; }
+@keyframes flow { from { transform: translateX(-100%); } to { transform: translateX(200%); } }
+
+.fd { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: #0a0a0a; margin-top: 8px; animation: fade .5s var(--ease) both; }
+.fd:first-child { margin-top: 0; }
+.fh { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fh b { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fh code { margin-left: auto; font-size: 11px; color: var(--ink3); white-space: nowrap; }
+.sv { font: 600 9.5px var(--mono); letter-spacing: .05em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; border: 1px solid; flex: none; }
+.sv.block { color: var(--red); border-color: rgba(255, 95, 86, .4); background: rgba(255, 95, 86, .07); }
+.sv.warn { color: var(--amber); border-color: rgba(245, 184, 75, .35); }
+.sv.nit { color: var(--ink2); border-color: var(--line2); }
+.sv.fixed { color: #000; background: #fff; border-color: #fff; }
+.fd p { color: var(--ink2); font-size: 12.5px; margin: 6px 0 10px; }
+.fd.fixed { border-color: var(--line2); }
+.fd.fixed .fh b { color: var(--ink2); }
+.diff { border: 1px solid var(--line); border-radius: 7px; overflow: hidden; font: 400 11.5px/1.7 var(--mono); background: #050505; }
+.ln { display: flex; gap: 10px; padding: 0 10px; white-space: pre; overflow: hidden; }
+.ln .g { width: 8px; flex: none; color: var(--ink4); user-select: none; }
+.ln code { color: var(--ink2); overflow: hidden; text-overflow: ellipsis; }
+.ln.del { background: rgba(255, 95, 86, .07); } .ln.del .g, .ln.del code { color: #ff8a84; }
+.ln.add { background: rgba(255, 255, 255, .06); } .ln.add .g { color: #fff; } .ln.add code { color: #fff; }
+.ln.gone code { text-decoration: line-through; color: var(--ink4); }
+.fd.just .ln.add, .fd.just .ln.gone { animation: lineglow 1.6s var(--ease) both; }
+@keyframes lineglow { 0% { opacity: 0; transform: translateX(-8px); background: rgba(255, 255, 255, .35); box-shadow: inset 2px 0 0 #fff; } 40% { opacity: 1; transform: none; } }
+.noissues { color: var(--ink2); font-size: 12.5px; padding: 6px 0; }
+
+.pf { display: flex; flex-direction: column; gap: 12px; }
+.prow { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto 62px; align-items: center; gap: 12px; font-size: 12px; }
+.prow .pl { color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pbars { display: flex; flex-direction: column; gap: 3px; }
+.pbars i { display: block; height: 4px; border-radius: 3px; transform-origin: left; animation: segon 1s var(--ease) both; transition: width .8s var(--ease); }
+.pbars .b0 { background: var(--line3); }
+.pbars .b1 { background: #fff; box-shadow: 0 0 10px rgba(255, 255, 255, .45); animation-delay: .2s; }
+.prow .pv { font: 400 11px var(--mono); color: var(--ink3); white-space: nowrap; }
+.prow .pv b { color: var(--white); font-weight: 500; }
+.prow .dlt { font: 500 11px var(--mono); text-align: right; white-space: nowrap; }
+.dlt.good { color: var(--white); } .dlt.bad { color: var(--red); }
+
+.files .fr { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px; gap: 12px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); font: 400 11.5px var(--mono); animation: fade .5s var(--ease) both; }
+.files .fr:first-child { border-top: 0; }
+.files .fr span:first-child { color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.files .ad { color: #fff; } .files .de { color: var(--ink3); }
+.heat { display: flex; height: 4px; border-radius: 2px; overflow: hidden; background: var(--p4); }
+.heat i { display: block; height: 100%; }
+.heat .h1 { background: #fff; } .heat .h2 { background: var(--ink3); }
+
+.tl { position: relative; padding-left: 18px; }
+.tl::before { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 1px; background: linear-gradient(var(--line3), transparent); }
+.te { position: relative; display: grid; grid-template-columns: 46px 1fr; gap: 8px; padding: 5px 0; font-size: 12.5px; color: var(--ink2); animation: fade .5s var(--ease) both; }
+.te::before { content: ""; position: absolute; left: -17px; top: 10px; width: 7px; height: 7px; border-radius: 50%; background: #000; border: 1px solid var(--ink3); }
+.te time { font: 400 11px var(--mono); color: var(--ink3); padding-top: 1px; }
+.te.r::before { background: #fff; border-color: #fff; box-shadow: 0 0 8px #fff; }
+.te.r b { color: var(--white); font-weight: 600; }
+.te.bad::before { border-color: var(--red); background: var(--red); }
+.te.you::before { border-color: #fff; }
+.te.you span { color: var(--white); }
+#rscroll.calm .rv, #rscroll.calm .fd, #rscroll.calm .te, #rscroll.calm .fr, #rscroll.calm .pn, #rscroll.calm .meter i, #rscroll.calm .segm i.on, #rscroll.calm .pbars i { animation: none; }
+#rscroll.calm .te.fresh, #rscroll.calm .fd.just { animation: fade .55s var(--ease) both; }
+
+#sweep { position: absolute; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; }
+#sweep::before { content: ""; position: absolute; top: -20%; bottom: -20%; width: 40%; left: -60%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .14) 45%, rgba(255, 255, 255, .5) 50%, rgba(255, 255, 255, .14) 55%, transparent); filter: blur(4px); transform: skewX(-12deg); opacity: 0; }
+#sweep.on::before { animation: sweep 1.4s var(--ease) both; }
+@keyframes sweep { 0% { opacity: 1; left: -60%; } 100% { opacity: 1; left: 130%; } }
+#stamp { position: absolute; left: 50%; top: 40%; z-index: 7; pointer-events: none; opacity: 0; transform: translate(-50%, -50%); text-align: center; padding: 18px 34px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .4); background: rgba(0, 0, 0, .8); backdrop-filter: blur(8px); box-shadow: 0 0 60px rgba(255, 255, 255, .25), inset 0 1px 0 rgba(255, 255, 255, .3); }
+#stamp b { display: block; font: 600 28px var(--ui); letter-spacing: -.03em; color: #fff; text-shadow: 0 0 24px rgba(255, 255, 255, .7); }
+#stamp small { display: block; font: 400 11px var(--mono); color: var(--ink2); margin-top: 4px; }
+#stamp.on { animation: stamp 2.1s var(--ease) both; }
+@keyframes stamp { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.9); filter: blur(10px); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1); filter: none; } 80% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.04); filter: blur(6px); } }
+
+/* ---------- actions ---------- */
+.ascroll { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 12px; }
+.sugs { padding: 0 12px; display: flex; flex-direction: column; gap: 6px; }
+.sug { position: relative; overflow: hidden; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--p2); animation: fade .5s var(--ease) both; transition: border-color .2s, background .2s, opacity .3s; }
+.sug:hover { border-color: var(--line3); background: #121212; }
+.sug b { position: relative; z-index: 1; display: flex; align-items: center; gap: 6px; font-weight: 500; font-size: 12.5px; }
+.sug b::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px #fff; flex: none; }
+.sug small { position: relative; z-index: 1; display: block; color: var(--ink3); font-size: 11.5px; margin: 2px 0 0 12px; }
+.sug .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, rgba(255, 255, 255, .02), rgba(255, 255, 255, .12)); border-right: 1px solid rgba(255, 255, 255, .6); }
+.sug.run .fill { animation: fillx 1.6s var(--ease) forwards; }
+@keyframes fillx { to { width: 100%; } }
+.sug.done { opacity: .5; }
+.sug.done b::before { background: none; border: 1px solid var(--ink3); box-shadow: none; }
+.sug.done b::after { content: "done"; margin-left: auto; font: 400 10.5px var(--mono); color: var(--ink3); }
+.btns { padding: 0 12px; display: flex; flex-direction: column; gap: 4px; }
+.ab { position: relative; overflow: hidden; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid transparent; border-radius: 9px; color: var(--ink2); font-weight: 500; text-align: left; transition: color .2s, background .2s, border-color .2s, transform .12s; }
+.ab:hover { color: var(--white); background: var(--p3); border-color: var(--line); }
+.ab:active { transform: scale(.98); }
+.ab .ic { width: 26px; height: 26px; display: grid; place-items: center; border: 1px solid var(--line2); border-radius: 7px; flex: none; }
+.ab .ic svg { width: 14px; height: 14px; }
+.ab kbd { margin-left: auto; }
+.ab.primary { background: #fff; color: #000; border-color: #fff; box-shadow: 0 0 0 1px rgba(255, 255, 255, .2), 0 8px 30px -6px rgba(255, 255, 255, .35); }
+.ab.primary .ic { border-color: rgba(0, 0, 0, .15); }
+.ab.primary kbd { color: #555; border-color: rgba(0, 0, 0, .2); }
+.ab.primary::before { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -50%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .9), transparent); transform: skewX(-15deg); animation: sheen 3.5s var(--ease) infinite 1s; mix-blend-mode: overlay; }
+@keyframes sheen { 0%, 60% { left: -50%; } 100% { left: 130%; } }
+.ab.primary:hover { background: #e9e9e9; color: #000; }
+.ab.state { color: var(--ink3); background: transparent; }
+.ab.state .ic { border-style: dashed; }
+.ab.shake { animation: shake .4s; }
+@keyframes shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+#journal { padding: 0 12px; display: flex; flex-direction: column; gap: 6px; }
+.job { position: relative; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--p2); animation: fade .45s var(--ease) both; }
+.job b { display: block; font-size: 12px; font-weight: 500; line-height: 1.35; }
+.job .jm { display: flex; justify-content: space-between; gap: 8px; font: 400 10.5px var(--mono); color: var(--ink3); margin-top: 3px; }
+.job.cur { border-color: var(--line3); }
+.job .bar { margin-top: 8px; }
+.job.done { opacity: .55; }
+
+/* ---------- palette, toast, burst ---------- */
+#scrim { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .55); backdrop-filter: blur(6px); display: grid; place-items: start center; padding-top: 14vh; opacity: 0; pointer-events: none; transition: opacity .25s; }
+#scrim.on { opacity: 1; pointer-events: auto; }
+.pal { position: relative; width: 540px; border: 1px solid var(--line2); border-radius: 14px; background: rgba(12, 12, 12, .92); box-shadow: 0 40px 100px rgba(0, 0, 0, .8), 0 0 0 1px rgba(255, 255, 255, .04), inset 0 1px 0 rgba(255, 255, 255, .08); transform: translateY(-10px) scale(.98); transition: transform .4s var(--spring); overflow: hidden; }
+#scrim.on .pal { transform: none; }
+.pal input { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 16px 18px; color: var(--white); font: 400 15px var(--ui); outline: none; }
+.pal input::placeholder { color: var(--ink3); }
+#pList { max-height: 330px; overflow: auto; padding: 6px; }
+.po { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: var(--ink2); cursor: pointer; }
+.po svg { width: 15px; height: 15px; flex: none; }
+.po.sel { background: rgba(255, 255, 255, .08); color: var(--white); }
+.po small { margin-left: auto; font: 400 11px var(--mono); color: var(--ink3); }
+#toast { position: fixed; left: 50%; bottom: 22px; z-index: 55; transform: translate(-50%, 16px); opacity: 0; pointer-events: none; padding: 9px 14px 9px 10px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--line2); border-radius: 12px; background: rgba(16, 16, 16, .92); backdrop-filter: blur(10px); font-size: 12.5px; box-shadow: 0 20px 50px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .08); transition: opacity .35s var(--ease), transform .45s var(--spring); }
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+#toast i { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #fff, #bbb 45%, #444); box-shadow: 0 0 10px rgba(255, 255, 255, .6); }
+.burst { position: fixed; z-index: 58; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, rgba(255, 255, 255, .9), rgba(255, 255, 255, .25) 40%, transparent 70%); animation: burst .9s var(--ease) forwards; }
+@keyframes burst { from { transform: scale(0); opacity: 1; } to { transform: scale(40); opacity: 0; } }
+
+html.still *, html.still *::before, html.still *::after { animation-duration: 0s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; }
+
+@media (max-width: 1360px) {
+  .app { grid-template-columns: 206px 314px minmax(0, 1fr) 248px; }
+  .tiles { grid-template-columns: repeat(2, 1fr); }
+  .rhead h1 { font-size: 23px; }
+  .srow { gap: 8px; padding: 7px 14px; }
+  .srow > svg { display: none; }
+  .pn { width: 50px; }
+  .prow { grid-template-columns: 76px minmax(0, 1fr) 54px; }
+  .prow .pv { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="sky"><div class="dots"></div><div class="halo"></div><div class="beam"></div><div class="beam b2"></div><div class="src"></div></div>
+<div class="grain"></div>
+<div class="app">
+  <nav class="col">
+    <div class="brand">
+      <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M14 1.5a12.5 12.5 0 0 1 0 25z" fill="#fff"/><circle cx="14" cy="14" r="3" fill="#000"/></svg>
+      <div><b>Albedo</b><small>review desk</small></div>
+    </div>
+    <div class="ws"><i></i><span>acme/storefront</span><span>main</span></div>
+    <div class="menu" id="menu"><span class="mpill" id="mpill"></span></div>
+    <div class="cap">Settings</div>
+    <div class="srow" id="sAuto"></div>
+    <div class="srow" id="sNits"></div>
+    <div class="srow" id="sMotion"></div>
+    <div class="srow" id="sStrict"></div>
+    <div class="agent beamb" id="agent">
+      <div class="top">
+        <div class="orb" id="orb"><span class="ring"></span><span class="ring r2"></span><span class="core"></span></div>
+        <div style="min-width:0">
+          <div class="who"><b>Ray</b><span class="st" id="aState">reviewing</span></div>
+          <div class="task shim" id="aTask">Starting up</div>
+        </div>
+      </div>
+      <div class="bar"><i id="aBar"></i></div>
+      <div class="meta"><span><b>6</b> repos</span><span><b>41</b> reviews today</span></div>
+    </div>
+  </nav>
+
+  <section class="col">
+    <div class="chead"><h2>Pull requests</h2><span class="n" id="listCount"></span><span class="sp"></span><button class="ib" id="palBtn" title="Command palette (Ctrl K)"></button></div>
+    <div class="seg" id="seg"><span class="knob" id="knob"></span><button class="on" data-f="open">Open</button><button data-f="mine">Mine</button><button data-f="merged">Merged</button><button data-f="all">All</button></div>
+    <div class="list" id="list"></div>
+  </section>
+
+  <main class="col">
+    <div class="rtop"><span class="crumb" id="crumb"></span><span class="sp"></span><button class="ib" id="prevBtn" title="Previous (K)"></button><button class="ib" id="nextBtn" title="Next (J)"></button></div>
+    <div id="rscroll"></div>
+    <div id="sweep"></div>
+    <div id="stamp"><b>Merged</b><small></small></div>
+  </main>
+
+  <aside class="col">
+    <div class="chead"><h2>Actions</h2></div>
+    <div class="ascroll">
+      <div class="cap" style="padding-top:2px">Ray suggests</div>
+      <div class="sugs" id="sugs"></div>
+      <div class="cap">Do it yourself</div>
+      <div class="btns" id="btns"></div>
+      <div class="cap">Ray's log</div>
+      <div id="journal"></div>
+    </div>
+  </aside>
+</div>
+
+<div id="scrim"><div class="pal"><input id="pIn" placeholder="Jump to a pull request or run an action..." autocomplete="off"><div id="pList"></div></div></div>
+<div id="toast"><i></i><span id="toastT"></span></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const ICONS = {
+  pr: 'M6 3a2 2 0 1 0 0 4a2 2 0 0 0 0-4 M6 7v10 M6 17a2 2 0 1 0 0 4a2 2 0 0 0 0-4 M18 17a2 2 0 1 0 0 4a2 2 0 0 0 0-4 M18 17V9a3 3 0 0 0-3-3h-4 M13 4l-2 2 2 2',
+  rocket: 'M12 15l-3-3c1.5-5 5-8 10-9c-1 5-4 8.5-9 10z M9 12H5l2-4h4 M12 15v4l4-2v-4 M6 16c-1.5 1-2 3-2 4c1 0 3-.5 4-2',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  chart: 'M4 20V10 M10 20V4 M16 20v-7 M22 20H2',
+  log: 'M4 6h16 M4 12h16 M4 18h10',
+  x: 'M6 6l12 12 M18 6L6 18',
+  wand: 'M4 20L14 10 M15 4v3 M18 7h3 M19 3l-2 2 M12 6l1-1 M17 11l1 1',
+  refresh: 'M20 12a8 8 0 1 1-2.4-5.7 M20 4v5h-5',
+  external: 'M14 4h6v6 M20 4l-9 9 M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+  user: 'M12 11a4 4 0 1 0 0-8a4 4 0 0 0 0 8 M4 21c0-4 3.5-6 8-6s8 2 8 6',
+  merge: 'M6 3a2 2 0 1 0 0 4a2 2 0 0 0 0-4 M6 7v14 M18 13a2 2 0 1 0 0 4a2 2 0 0 0 0-4 M6 7c0 5 4 8 10 8',
+  cmd: 'M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z',
+  up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6',
+  eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6',
+  sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
+  wave: 'M3 12h4l3-8 4 16 3-8h4',
+  gauge: 'M12 14l4-4 M4 18a9 9 0 1 1 16 0',
+  warn: 'M12 4l9 16H3z M12 10v4 M12 17v.01',
+  dash: 'M7 12h10',
+};
+const ico = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[n]}"/></svg>`;
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const T0 = Date.now();
+const STAGES = ['Build', 'Lint', 'Unit', 'E2E', 'Preview', 'Perf'];
+const SL = { review: 'Needs review', changes: 'Changes requested', blocked: 'Blocked', ready: 'Ready to merge', approved: 'Approved', merged: 'Merged' };
+const SV = { block: 'blocker', warn: 'warning', nit: 'nit' };
+
+/* ---------- made-up data ---------- */
+const PRS = [
+  { id: 'p482', num: 482, branch: 'maya/edge-checkout', title: 'Move checkout to the edge runtime', author: 'maya', av: 'MY', ago: 34, status: 'changes', mine: false, risk: 'high', add: 412, del: 96, files: 14, commits: 3, conf: 92,
+    take: 'Checkout gets 120 ms faster on the edge, but the session is read before the cookie store is ready.',
+    summary: 'This moves checkout to the edge runtime. API p95 drops from 310 to 190 ms and LCP improves by half a second. One blocker: middleware.ts reads the session before the cookie store is awaited, so 2 of 48 E2E runs checked out as a guest. The date-fns import also adds 38 kB to the cart bundle.',
+    ck: { E2E: 'fail', Perf: 'warn' }, cn: { E2E: '2 of 48 failed', Perf: '+38 kB JS' },
+    findings: [
+      { sev: 'block', title: 'Session read before the cookie store is ready', file: 'middleware.ts', line: 42, fixes: 'E2E', why: 'cookies() is async on the edge. Without await, getSession gets an empty store on cold starts.',
+        diff: [[' ', 'export async function middleware(req) {'], ['-', '  const store = cookies();'], [' ', '  const session = getSession(store);']],
+        fix: [[' ', 'export async function middleware(req) {'], ['+', '  const store = await cookies();'], [' ', '  const session = getSession(store);']] },
+      { sev: 'warn', title: 'date-fns adds 38 kB to the cart bundle', file: 'cart/summary.tsx', line: 7, fixes: 'Perf', why: 'Only format() is used. Intl.DateTimeFormat does the same with no import.',
+        diff: [['-', "import { format } from 'date-fns';"], ['-', "const label = format(date, 'd MMM');"]],
+        fix: [['+', "const fmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });"], ['+', 'const label = fmt.format(date);']] },
+      { sev: 'nit', title: 'Unused import', file: 'lib/price.ts', line: 3, why: 'roundTo is no longer used after this change.', diff: [['-', "import { roundTo } from './math';"]], fix: [] },
+    ],
+    perf: [['API p95', 310, 190, 'ms'], ['LCP', 2.4, 1.9, 's'], ['Cart JS', 182, 220, 'kB', 184]],
+    fileList: [['app/checkout/route.ts', 120, 40], ['e2e/checkout.spec.ts', 130, 19], ['lib/session.ts', 88, 10], ['middleware.ts', 48, 12], ['cart/summary.tsx', 22, 6], ['lib/price.ts', 4, 9]],
+    activity: [['-34m', 'Maya opened the pull request', ''], ['-33m', '<b>Ray</b> started a review', 'r'], ['-29m', 'E2E failed: 2 of 48 checkout runs', 'bad'], ['-27m', '<b>Ray</b> traced both failures to middleware.ts:42', 'r'], ['-26m', '<b>Ray</b> requested changes with 3 comments', 'r']],
+    recs: [['Apply 3 suggested fixes', 'Fixes the blocker, the bundle and the nit', 'fix'], ['Re-run the checks', 'Runs E2E 200 times to prove the cold-start fix', 'rerun'], ['Ask Maya about the guest fallback', 'Posts a question on route.ts line 58', 'generic']] },
+  { id: 'p479', num: 479, branch: 'tomas/search-rate-limit', title: 'Add rate limiting to /api/search', author: 'tomas', av: 'TO', ago: 52, status: 'review', mine: true, risk: 'med', add: 96, del: 8, files: 4, commits: 2, conf: 88,
+    take: 'Limits search to 30 requests a minute. The key trusts x-forwarded-for, so a client can spoof its way past it.',
+    summary: 'This adds a sliding-window limit of 30 requests a minute to /api/search, backed by the existing KV store. It works, but the limit key comes straight from x-forwarded-for, which any client can set. On our platform the real client IP is in req.ip. All checks pass.',
+    ck: {}, cn: {},
+    findings: [
+      { sev: 'warn', title: 'Limit key trusts x-forwarded-for', file: 'app/api/search/route.ts', line: 14, why: 'Any client can send this header and get a fresh limit on every request.',
+        diff: [['-', "  const ip = req.headers.get('x-forwarded-for') ?? 'anon';"], [' ', '  const { success } = await limiter.limit(ip);']],
+        fix: [['+', "  const ip = req.ip ?? 'anon';"], [' ', '  const { success } = await limiter.limit(ip);']] },
+      { sev: 'nit', title: 'Name the magic number', file: 'lib/limits.ts', line: 2, why: 'A named constant lets the search team tune it without reading the limiter.',
+        diff: [['-', "export const limiter = slidingWindow(30, '1 m');"]],
+        fix: [['+', 'export const SEARCH_RPM = 30;'], ['+', "export const limiter = slidingWindow(SEARCH_RPM, '1 m');"]] },
+    ],
+    perf: [['Search p95', 140, 146, 'ms'], ['Bot hits / h', 5400, 300, '']],
+    fileList: [['app/api/search/route.ts', 41, 6], ['lib/limits.ts', 22, 0], ['lib/kv.ts', 9, 2], ['tests/limits.test.ts', 24, 0]],
+    activity: [['-52m', 'Tomas opened the pull request', ''], ['-50m', '<b>Ray</b> found a spoofable limit key', 'r'], ['-49m', 'All 6 checks passed', '']],
+    recs: [['Apply 2 suggested fixes', 'Uses req.ip and names the limit', 'fix'], ['Approve', 'Low risk once the key is fixed', 'approve'], ['Load test at 100 rps', 'Runs on the preview for 2 minutes', 'generic']] },
+  { id: 'p477', num: 477, branch: 'ana/image-v3', title: 'Upgrade the image component to v3', author: 'ana', av: 'AN', ago: 95, status: 'ready', mine: false, risk: 'low', add: 58, del: 71, files: 9, commits: 1, conf: 95,
+    take: 'Drop-in upgrade. Images now lazy-load by default, and the product grid paints 180 ms sooner.',
+    summary: 'A clean drop-in upgrade. Images below the fold now lazy-load by default, which cuts image bytes on the product grid by 27% and brings LCP down by 180 ms. The only note is a missing alt attribute on the hero placeholder. Ray thinks this is safe to merge.',
+    ck: {}, cn: {},
+    findings: [{ sev: 'nit', title: 'Alt text missing on the hero placeholder', file: 'app/page.tsx', line: 31, why: 'Screen readers announce the file name without it. An empty alt marks it as decorative.', diff: [['-', '<Image src={hero} priority />']], fix: [['+', '<Image src={hero} alt="" priority />']] }],
+    perf: [['Grid LCP', 2.1, 1.92, 's'], ['Image bytes', 840, 610, 'kB']],
+    fileList: [['package.json', 2, 2], ['components/ProductCard.tsx', 18, 24], ['app/page.tsx', 12, 15], ['components/Gallery.tsx', 26, 30]],
+    activity: [['-95m', 'Ana opened the pull request', ''], ['-94m', '<b>Ray</b> approved with one nit', 'r'], ['-90m', 'All 6 checks passed', '']],
+    recs: [['Merge now', 'All checks pass and the risk is low', 'merge'], ['Apply the alt text nit', 'One line in app/page.tsx', 'fix']] },
+  { id: 'p474', num: 474, branch: 'li/pricing-table', title: 'Refactor pricing rules into a table', author: 'li', av: 'LI', ago: 140, status: 'blocked', mine: true, risk: 'high', add: 640, del: 512, files: 22, commits: 7, conf: 90,
+    take: 'Clearer rules, but bundle discounts apply twice and the migration has no down step.',
+    summary: 'The rules move from nested ifs into a typed table, which reads much better. But the bundle path calls applyDiscount twice, so 3 unit tests see a double discount. The new migration also has no down step, so a rollback would leave the tier column behind.',
+    ck: { Unit: 'fail', E2E: 'wait', Preview: 'wait', Perf: 'wait' }, cn: { Unit: '3 of 212 failed', E2E: 'skipped' },
+    findings: [
+      { sev: 'block', title: 'Bundle discount applied twice', file: 'pricing/rules.ts', line: 88, fixes: 'Unit', why: 'applyDiscount already handles bundles. The second call takes the discount off again.',
+        diff: [[' ', '  let total = applyDiscount(base, rule);'], ['-', '  total = applyDiscount(total, rule);'], [' ', '  return total;']],
+        fix: [[' ', '  let total = applyDiscount(base, rule);'], [' ', '  return total;']] },
+      { sev: 'warn', title: 'Migration has no down step', file: 'db/0042_pricing.sql', line: 1, why: 'A rollback of this deploy would leave the tier column in place.',
+        diff: [[' ', 'ALTER TABLE price_rules ADD COLUMN tier int;']], fix: [[' ', 'ALTER TABLE price_rules ADD COLUMN tier int;'], ['+', '-- down: ALTER TABLE price_rules DROP COLUMN tier;']] },
+    ],
+    perf: [['Price calc p95', 12, 9, 'ms']],
+    fileList: [['pricing/rules.ts', 310, 280], ['pricing/table.ts', 190, 0], ['pricing/legacy.ts', 0, 214], ['db/0042_pricing.sql', 6, 0], ['tests/pricing.test.ts', 134, 18]],
+    activity: [['-140m', 'Li opened the pull request', ''], ['-136m', 'Unit failed: 3 of 212 tests', 'bad'], ['-135m', '<b>Ray</b> found the double discount in rules.ts:88', 'r'], ['-134m', '<b>Ray</b> blocked the merge until the tests pass', 'r']],
+    recs: [['Apply 2 suggested fixes', 'Removes the second call and adds a down step', 'fix'], ['Split the pull request', 'Rules table first, call sites second', 'generic']] },
+  { id: 'p470', num: 470, branch: 'jo/pricing-typo', title: 'Fix the typo on the pricing page', author: 'jo', av: 'JO', ago: 210, status: 'merged', mine: false, risk: 'low', add: 1, del: 1, files: 1, commits: 1, conf: 99,
+    take: 'One word. Ray approved it and it shipped with the 15:10 deploy.',
+    summary: 'A one-word copy fix on the pricing page. Ray approved it straight away and it shipped with the 15:10 deploy.',
+    ck: {}, cn: {}, findings: [], perf: [], fileList: [['app/pricing/page.tsx', 1, 1]],
+    activity: [['-210m', 'Jo opened the pull request', ''], ['-209m', '<b>Ray</b> approved it', 'r'], ['-200m', 'Jo merged it into main', '']], recs: [] },
+];
+const PENDING = {
+  p485: { id: 'p485', num: 485, branch: 'ana/dark-tokens', title: 'Add dark mode color tokens', author: 'ana', av: 'AN', ago: 0, status: 'ready', mine: false, risk: 'low', add: 210, del: 14, files: 6, commits: 2, conf: 93,
+    take: 'Adds 48 color tokens for dark mode. One token name does not match its value.',
+    summary: 'This adds 48 dark mode tokens and switches 6 components to use them. Contrast passes AA on every pair Ray checked. One token is named gray-950 but holds the gray-900 value, which will confuse whoever uses it next.',
+    ck: {}, cn: {},
+    findings: [{ sev: 'nit', title: 'gray-950 holds the gray-900 value', file: 'styles/tokens.css', line: 61, why: 'The name and the value disagree.', diff: [['-', '  --gray-950: #111111;']], fix: [['+', '  --gray-950: #0a0a0a;']] }],
+    perf: [['CSS', 41, 43, 'kB']], fileList: [['styles/tokens.css', 160, 4], ['components/Header.tsx', 12, 4], ['components/Footer.tsx', 10, 3]],
+    activity: [['-2m', 'Ana opened the pull request', ''], ['now', '<b>Ray</b> reviewed it: ready, one nit', 'r']],
+    recs: [['Merge now', 'Low risk and all checks pass', 'merge'], ['Apply the token fix', 'One line in tokens.css', 'fix']] },
+  p486: { id: 'p486', num: 486, branch: 'deps/auth-5.2', title: 'Bump the auth library to 5.2', author: 'deps-bot', av: 'DB', ago: 0, status: 'review', mine: false, risk: 'med', add: 38, del: 22, files: 3, commits: 1, conf: 86,
+    take: 'A minor bump with a quiet breaking change: getSession() now returns null instead of throwing.',
+    summary: 'The changelog calls this a minor release, but getSession() now returns null for a missing session instead of throwing. Our try/catch in lib/session.ts would then pass null on as a real session. Ray suggests a one-line change that handles both versions.',
+    ck: {}, cn: {},
+    findings: [{ sev: 'warn', title: 'getSession() returns null instead of throwing', file: 'lib/session.ts', line: 19, why: 'The catch block never runs on 5.2, so a null session gets through.', diff: [['-', '  try { return await getSession(req); }'], ['-', '  catch { return guest(); }']], fix: [['+', '  return (await getSession(req)) ?? guest();']] }],
+    perf: [], fileList: [['package.json', 1, 1], ['pnpm-lock.yaml', 36, 21], ['lib/session.ts', 1, 0]],
+    activity: [['-1m', 'deps-bot opened the pull request', ''], ['now', '<b>Ray</b> found a breaking change in the 5.2 notes', 'r']],
+    recs: [['Apply the suggested fix', 'Handles both null and thrown errors', 'fix'], ['Ask Li to review', 'Li owns lib/session.ts', 'assign']] },
+};
+const QUEUE = [
+  { label: 'Reviewing #485 Add dark mode color tokens', dur: 9000, target: 'p485' },
+  { label: 'Checking preview deploys for broken links', dur: 5000 },
+  { label: 'Reviewing #486 Bump the auth library to 5.2', dur: 9000, target: 'p486' },
+];
+const IDLE = ['Watching main for flaky tests', 'Checking bundle budgets', 'Scanning dependencies for advisories', "Summarising yesterday's merges"];
+const BTN = [['approve', 'Approve', 'A', 'check', 'Approved'], ['changes', 'Request changes', 'R', 'x', 'Changes requested'], ['fix', "Apply Ray's fixes", 'F', 'wand', 'Fixes applied'], ['rerun', 'Re-run checks', 'C', 'refresh'], ['preview', 'Open preview', 'P', 'external'], ['assign', 'Ask for a review', 'S', 'user', 'Review asked'], ['merge', 'Merge', 'M', 'merge', 'Merged']];
+const MENU = [['prs', 'Pull requests', 'pr', ''], ['deploys', 'Deployments', 'rocket', '12'], ['checks', 'Checks', 'check', '318'], ['insights', 'Insights', 'chart', ''], ['log', "Ray's log", 'log', '']];
+
+/* ---------- state ---------- */
+let prs = [], current = null, filter = 'open', typer = null;
+let tasks = QUEUE.map((t) => ({ ...t, t: 0 })), done = [], idleI = 0, jKey = '';
+
+/* ---------- helpers ---------- */
+const byId = (id) => prs.find((d) => d.id === id);
+const still = () => document.documentElement.classList.contains('still');
+const unfixed = (d) => d.findings.filter((f) => !f.fixed);
+const blockers = (d) => unfixed(d).filter((f) => f.sev === 'block');
+const fails = (d) => STAGES.filter((s) => d.checks[s] === 'fail');
+const mergeable = (d) => d.status !== 'merged' && !d.running && !blockers(d).length && !fails(d).length && STAGES.every((s) => d.checks[s] !== 'wait');
+function prep(d, unread) {
+  d.checks = Object.fromEntries(STAGES.map((s) => [s, d.ck[s] || 'pass'])); d.checks0 = { ...d.checks };
+  Object.assign(d, { startTs: T0 - d.ago * 60000, unread: !!unread, applied: {}, fresh: -1 });
+  return d;
+}
+function agoTxt(d) { const m = Math.floor((Date.now() - d.startTs) / 60000); return m < 1 ? 'now' : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`; }
+function clockTxt() { const t = new Date(); return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; }
+function addTL(d, html, cls) { d.activity.push(['now', html, cls]); d.fresh = d.activity.length - 1; }
+const fmt = (v) => (Number.isInteger(v) ? v.toLocaleString('en-US') : v.toFixed(v < 10 ? 2 : 1).replace(/0$/, ''));
+
+/* ---------- inbox ---------- */
+function visible() { return prs.filter((d) => filter === 'all' ? true : filter === 'merged' ? d.status === 'merged' : filter === 'mine' ? d.mine && d.status !== 'merged' : d.status !== 'merged'); }
+function cardHTML(d, cls, delay) {
+  return `<button class="pr ${d.status}${d.id === current ? ' on beamb' : ''} ${cls}" data-id="${d.id}" style="animation-delay:${delay}ms" onclick="select('${d.id}')">
+    <div class="r1"><span>storefront</span><span class="num">#${d.num}</span>${d.unread ? '<span class="newtag">NEW</span>' : ''}<span class="sp"></span><span class="risk ${d.risk}">${d.risk} risk</span><span>·</span><span data-ago="${d.id}">${agoTxt(d)}</span></div>
+    <h4>${d.title}</h4>
+    <div class="by"><span class="av">${d.av}</span><span>${d.author} · ${d.branch}</span></div>
+    <p class="take">${d.take}</p>
+    <div class="r3"><span class="pill ${d.status}">${SL[d.status]}</span><span class="dots" title="Checks">${STAGES.map((s) => `<i class="${d.checks[s]}"></i>`).join('')}</span><span class="stats"><b>+${d.add}</b> -${d.del}</span></div></button>`;
+}
+function renderList(mode) {
+  const L = visible();
+  $('#list').innerHTML = L.map((d, i) => cardHTML(d, mode === 'enter' ? 'rise' : mode ? (d.id === mode ? 'arrive' : 'shift') : '', mode === 'enter' ? i * 55 : 0)).join('') || '<p class="empty">Nothing here. Ray is still reviewing.</p>';
+  $('#listCount').textContent = L.length;
+}
+function updateCounts() {
+  $('#nPR').textContent = prs.filter((d) => d.status !== 'merged').length;
+  $('#nPR').classList.toggle('hot', prs.some((d) => d.unread));
+  $('#nLog').textContent = tasks.length; $('#listCount').textContent = visible().length;
+}
+function setFilter(f) {
+  filter = f; const bs = $$('#seg button'), i = bs.findIndex((b) => b.dataset.f === f);
+  bs.forEach((b, j) => b.classList.toggle('on', j === i)); $('#knob').style.transform = `translateX(${i * 100}%)`;
+  renderList('enter');
+}
+function select(id, keepScroll) {
+  const d = byId(id); if (!d) return; current = id; d.unread = false;
+  $$('.pr').forEach((el) => { const on = el.dataset.id === id; el.classList.toggle('on', on); el.classList.toggle('beamb', on); if (on) el.querySelector('.newtag')?.remove(); });
+  $(`.pr[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  updateCounts(); renderActions(d); renderReport(d, keepScroll);
+}
+function step(dir) { const L = visible(); if (!L.length) return; const i = L.findIndex((d) => d.id === current); select(L[i < 0 ? 0 : (i + dir + L.length) % L.length].id); }
+
+/* ---------- reader ---------- */
+function pipeHTML(d) {
+  const icon = { pass: 'check', fail: 'x', warn: 'warn', wait: 'dash', run: '' };
+  return STAGES.map((s, i) => {
+    const st = d.checks[s], prev = d.checks[STAGES[Math.max(0, i - 1)]];
+    const conn = i ? `<span class="conn ${st === 'run' ? 'flow' : prev !== 'wait' && prev !== 'run' && st !== 'wait' ? 'done' : ''}"></span>` : '';
+    const note = st === 'run' ? 'running' : st === 'wait' ? (d.cn[s] && d.checks0[s] === 'wait' ? d.cn[s] : 'waiting') : st === 'pass' ? (d.checks0[s] !== 'pass' && d.checks0[s] !== 'wait' ? 'fixed' : 'passed') : d.cn[s] || st;
+    return `${conn}<div class="pn ${st}" style="animation-delay:${i * 70}ms"><span class="pd">${icon[st] ? ico(icon[st]) : ''}</span><b>${s}</b><small>${note}</small></div>`;
+  }).join('');
+}
+function renderPipe(d) { if (current === d.id && $('#pipe')) $('#pipe').innerHTML = pipeHTML(d); const c = $(`.pr[data-id="${d.id}"] .dots`); if (c) c.innerHTML = STAGES.map((s) => `<i class="${d.checks[s]}"></i>`).join(''); }
+function findingHTML(f, i) {
+  const lines = f.fixed ? (f.fix.length ? f.fix : f.diff.map(([, x]) => ['x', x])) : f.diff;
+  return `<div class="fd ${f.sev}${f.fixed ? ' fixed' : ''}${f.just ? ' just' : ''}" style="animation-delay:${300 + i * 90}ms">
+    <div class="fh"><span class="sv ${f.fixed ? 'fixed' : f.sev}">${f.fixed ? 'fixed' : SV[f.sev]}</span><b>${f.title}</b><code>${f.file}:${f.line}</code></div>
+    <p>${f.fixed ? 'Ray pushed this fix.' : f.why}</p>
+    <div class="diff">${lines.map(([t, x], j) => `<div class="ln ${t === '+' ? 'add' : t === '-' ? 'del' : t === 'x' ? 'gone' : ''}" style="animation-delay:${j * 120}ms"><span class="g">${t === 'x' ? '-' : t}</span><code>${esc(x)}</code></div>`).join('')}</div></div>`;
+}
+function renderReport(d, keepScroll) {
+  clearInterval(typer);
+  const rs = $('#rscroll'), top = rs.scrollTop;
+  $('#crumb').innerHTML = `storefront / <b>#${d.num}</b> · ${d.branch} → main`;
+  let k = 0; const dl = () => `style="animation-delay:${(k++) * 70}ms"`;
+  const U = unfixed(d), B = blockers(d), F = fails(d), passing = STAGES.filter((s) => d.checks[s] === 'pass').length;
+  const rk = { high: [3, 'High', 'red'], med: [2, 'Medium', 'amber'], low: [1, 'Low', ''] }[d.effRisk || d.risk];
+  const cnt = (s) => U.filter((f) => f.sev === s).length;
+  const tiles = [
+    ['risk', `<b>${rk[1]}</b><div class="segm">${[1, 2, 3].map((n) => `<i class="${n <= rk[0] ? 'on' : ''}" style="animation-delay:${300 + n * 90}ms"></i>`).join('')}</div>`, rk[2]],
+    ['changes', `<b><span data-count="${d.add}" data-pre="+">+${keepScroll ? d.add : 0}</span> <span class="dl">-${d.del}</span></b><small>${d.files} files</small>`, ''],
+    ['checks', `<b>${passing}/6</b><small>${F.length ? F.join(', ') + ' failing' : STAGES.some((s) => d.checks[s] === 'wait' || d.checks[s] === 'run') ? 'some waiting' : 'all passing'}</small>`, F.length ? 'red' : passing === 6 ? 'glow' : ''],
+    ['findings', `<b>${U.length}</b><small>${(() => { const L = [[cnt('block'), 'blocker'], [cnt('warn'), 'warning'], [cnt('nit'), 'nit']].filter(([n]) => n); if (!L.length) return 'nothing open'; const [n, w] = L[0], rest = U.length - n; return `${n} ${w}${n > 1 ? 's' : ''}${rest ? ` + ${rest} more` : ''}`; })()}</small>`, B.length ? 'red' : ''],
+  ];
+  rs.classList.toggle('calm', !!keepScroll);
+  rs.innerHTML = `
+    <div class="rhead rv" ${dl()}>
+      <div class="r1"><span class="pill ${d.status}">${SL[d.status]}</span><span class="risk ${d.risk}">${d.risk} risk</span></div>
+      <h1>${d.title}</h1>
+      <div class="rmeta"><span class="av">${d.av}</span><span><b>${d.author}</b> wants to merge ${d.commits} commit${d.commits > 1 ? 's' : ''} into</span><code>main</code><span>from</span><code>${d.branch}</code><span>· opened <span data-ago="${d.id}">${agoTxt(d)}</span> ago</span></div>
+    </div>
+    <div class="tiles rv" ${dl()}>${tiles.map(([key, html, c]) => `<div class="tile ${c}"><span class="k">${key}</span>${html}</div>`).join('')}</div>
+    <div class="box rv" ${dl()}><div class="bh"><span class="mini"></span><h3>Ray's summary</h3><span class="sp"></span><span class="note">read ${d.files} files in ${Math.max(8, Math.round(d.add / 9))} s</span></div>
+      <p class="summary typing" id="summary"></p>
+      <div class="conf"><span>confidence</span><div class="meter"><i style="width:${d.conf}%"></i></div><b>${d.conf}%</b></div></div>
+    <div class="box rv" ${dl()}><div class="bh"><h3>Checks</h3><span class="sp"></span><span class="note">${d.running ? 'running...' : 'preview: storefront-' + d.num + '.preview.example'}</span></div><div class="pipe" id="pipe">${pipeHTML(d)}</div></div>
+    <div class="box rv" ${dl()}><div class="bh"><h3>Findings</h3><span class="sp"></span><span class="note">${d.findings.length ? `${U.length} open · ${d.findings.length - U.length} fixed` : 'none'}</span></div>
+      ${d.findings.length ? d.findings.map(findingHTML).join('') : `<p class="noissues">Nothing to fix. Ray read all ${d.files} files.</p>`}</div>
+    ${d.perf.length ? `<div class="box rv" ${dl()}><div class="bh"><h3>Performance</h3><span class="sp"></span><span class="note">main vs this branch · lower is better</span></div><div class="pf">${d.perf.map(([l, a, b0, u, bf]) => {
+      const b = d.fixesApplied && bf != null ? bf : b0, mx = Math.max(a, b) * 1.05, pct = Math.round(Math.abs(b - a) / a * 100), good = b <= a;
+      return `<div class="prow"><span class="pl">${l}</span><div class="pbars"><i class="b0" style="width:${a / mx * 100}%"></i><i class="b1" style="width:${b / mx * 100}%"></i></div><span class="pv">${fmt(a)} → <b>${fmt(b)}</b> ${u}</span><span class="dlt ${good ? 'good' : 'bad'}">${pct ? (good ? '-' : '+') + pct + '%' : '0%'}</span></div>`; }).join('')}</div></div>` : ''}
+    <div class="box rv" ${dl()}><div class="bh"><h3>Files</h3><span class="sp"></span><span class="note">${d.files} changed · top ${d.fileList.length}</span></div><div class="files">${(() => { const mx = Math.max(...d.fileList.map(([, a, b]) => a + b)); return d.fileList.map(([p, a, b], i) => `<div class="fr" style="animation-delay:${400 + i * 60}ms"><span>${p}</span><span><span class="ad">+${a}</span> <span class="de">-${b}</span></span><span class="heat"><i class="h1" style="width:${a / mx * 100}%"></i><i class="h2" style="width:${b / mx * 100}%"></i></span></div>`).join(''); })()}</div></div>
+    <div class="box rv" ${dl()}><div class="bh"><h3>Activity</h3></div><div class="tl">${d.activity.map(([t, x, c], i) => `<div class="te ${c}${i === d.fresh ? ' fresh' : ''}" style="animation-delay:${400 + i * 70}ms"><time>${t}</time><span>${x}</span></div>`).join('')}</div></div>`;
+  d.fresh = -1; d.findings.forEach((f) => { f.just = false; });
+  $$('#rscroll [data-count]').forEach((el) => {
+    const to = +el.dataset.count, pre = el.dataset.pre || ''; if (keepScroll || still()) { el.textContent = pre + to; return; }
+    let i = 0; const N = 24, iv = setInterval(() => { i++; el.textContent = pre + Math.round(to * (1 - Math.pow(1 - i / N, 3))); if (i >= N) clearInterval(iv); }, 32);
+  });
+  const sm = $('#summary');
+  if (keepScroll || still()) { sm.textContent = d.summary; sm.classList.add('done'); }
+  else { let i = 0; typer = setInterval(() => { i += 3; sm.textContent = d.summary.slice(0, i); if (i >= d.summary.length) { clearInterval(typer); sm.classList.add('done'); } }, 15); }
+  rs.scrollTop = keepScroll ? top : 0;
+}
+
+/* ---------- actions ---------- */
+function renderActions(d) {
+  $('#sugs').innerHTML = d.recs.map(([t, s], i) => `<button class="sug${d.applied[i] ? ' done' : ''}" data-i="${i}" style="animation-delay:${i * 80}ms" onclick="runSug(${i})"><span class="fill"></span><b>${t}</b><small>${s}</small></button>`).join('') || '<p class="empty" style="padding:14px">Nothing to suggest. This one shipped.</p>';
+  const flags = { approve: d.status === 'approved', changes: d.status === 'changes' && d.youChanges, fix: d.findings.length && !unfixed(d).length, assign: d.assigned, merge: d.status === 'merged' };
+  const primary = d.status === 'merged' ? '' : mergeable(d) ? 'merge' : unfixed(d).length ? 'fix' : 'rerun';
+  $$('#btns .ab').forEach((b) => {
+    const [a, label, , , doneLabel] = BTN.find((x) => x[0] === b.dataset.a), on = !!flags[a];
+    b.classList.toggle('state', on); b.classList.toggle('primary', a === primary && !on);
+    $('.lb', b).textContent = on ? doneLabel : label;
+  });
+}
+function burst(ev) {
+  if (still()) return; const b = ev?.currentTarget; let x, y;
+  if (ev && ev.clientX) { x = ev.clientX; y = ev.clientY; } else if (b?.getBoundingClientRect) { const r = b.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2; } else return;
+  const s = document.createElement('span'); s.className = 'burst'; s.style.left = x + 'px'; s.style.top = y + 'px'; document.body.appendChild(s); setTimeout(() => s.remove(), 950);
+}
+function stamp(text, sub) { const s = $('#stamp'); $('b', s).textContent = text; $('small', s).textContent = sub; s.classList.remove('on'); void s.offsetWidth; s.classList.add('on'); const w = $('#sweep'); w.classList.remove('on'); void w.offsetWidth; w.classList.add('on'); }
+function refresh(d) { renderList(); renderActions(d); if (current === d.id) renderReport(d, true); updateCounts(); }
+function act(a, ev) {
+  const d = byId(current); if (!d) return;
+  if (d.status === 'merged' && a !== 'preview') return toast(`#${d.num} is already merged.`);
+  if (a === 'approve') {
+    if (B(d)) return;
+    d.status = 'approved'; addTL(d, 'You approved the pull request', 'you'); burst(ev); toast(`Approved #${d.num}.${mergeable(d) ? ' It can merge now.' : ''}`);
+  } else if (a === 'changes') {
+    d.status = 'changes'; d.youChanges = true; addTL(d, `You requested changes${unfixed(d).length ? ` with Ray's ${unfixed(d).length} comments` : ''}`, 'you');
+    toast(`Requested changes. ${d.author} gets ${unfixed(d).length || 'your'} comment${unfixed(d).length === 1 ? '' : 's'}.`);
+  } else if (a === 'fix') {
+    const U = unfixed(d); if (!U.length) return toast('Nothing left to fix.');
+    U.forEach((f) => { f.fixed = true; f.just = true; }); d.fixesApplied = true; markRec(d, 'fix');
+    if (d.risk === 'high') d.effRisk = 'med';
+    const sha = Math.random().toString(16).slice(2, 9);
+    addTL(d, `<b>Ray</b> pushed ${sha} with ${U.length} fix${U.length > 1 ? 'es' : ''}`, 'r'); burst(ev);
+    toast(`Ray pushed ${U.length} fix${U.length > 1 ? 'es' : ''}. Re-running checks.`);
+    refresh(d); return rerun(d);
+  } else if (a === 'rerun') { markRec(d, 'rerun'); return rerun(d); }
+  else if (a === 'preview') return toast(`Design only: this opens storefront-${d.num}.preview.example.`);
+  else if (a === 'assign') {
+    if (d.assigned) return toast('A review is already asked for.');
+    d.assigned = true; markRec(d, 'assign'); addTL(d, 'You asked Li to review', 'you'); toast('Asked Li to review. Ray shared its summary.');
+  } else if (a === 'merge') {
+    if (!mergeable(d)) {
+      const why = [blockers(d).length && `${blockers(d).length} blocker`, fails(d).length && `${fails(d).join(', ')} failing`, STAGES.some((s) => d.checks[s] === 'wait') && 'checks waiting', d.running && 'checks running'].filter(Boolean).join(', ');
+      const b = $('#btns [data-a="merge"]'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
+      return toast(`Can't merge yet: ${why}.`);
+    }
+    d.status = 'merged'; markRec(d, 'merge'); const sha = Math.random().toString(16).slice(2, 9);
+    addTL(d, `You merged ${sha} into main`, 'you'); burst(ev); stamp('Merged', `${sha} → main · ${clockTxt()}`);
+    addTask(`Watching the deploy of #${d.num}`, 7000); toast(`Merged #${d.num}. Ray is watching the deploy.`);
+  }
+  refresh(d);
+}
+function B(d) { if (blockers(d).length) { toast(`Ray found ${blockers(d).length} blocker. Fix it before you approve.`); return true; } return false; }
+function markRec(d, kind) { d.recs.forEach(([, , k], i) => { if (k === kind) d.applied[i] = true; }); }
+function rerun(d) {
+  if (d.running) return toast('Checks are already running.');
+  d.running = true; STAGES.forEach((s) => { d.checks[s] = 'wait'; }); renderPipe(d); renderActions(d);
+  if (current === d.id) $('#pipe').closest('.box').querySelector('.note').textContent = 'running...';
+  const gap = still() ? 60 : 650;
+  STAGES.forEach((s, i) => {
+    setTimeout(() => { d.checks[s] = 'run'; renderPipe(d); }, i * gap);
+    setTimeout(() => {
+      const o = d.checks0[s], fixed = d.findings.some((f) => f.fixes === s && f.fixed);
+      d.checks[s] = o === 'wait' ? 'pass' : (o === 'fail' || o === 'warn') && !fixed ? o : 'pass';
+      renderPipe(d);
+      if (i === STAGES.length - 1) {
+        d.running = false;
+        if (!fails(d).length && !blockers(d).length && ['changes', 'blocked', 'review'].includes(d.status) && !d.youChanges) { d.status = 'ready'; addTL(d, '<b>Ray</b> re-reviewed it: ready to merge', 'r'); }
+        else addTL(d, `Checks finished: ${STAGES.filter((x) => d.checks[x] === 'pass').length} of 6 passed`, fails(d).length ? 'bad' : '');
+        toast(fails(d).length ? `${fails(d).join(', ')} still failing.` : `All checks pass on #${d.num}.`);
+        refresh(d);
+      }
+    }, i * gap + gap * 0.9);
+  });
+}
+function runSug(i) {
+  const d = byId(current); if (!d || d.applied[i] || d.sugRunning) return;
+  if (d.status === 'merged') return toast(`#${d.num} is already merged.`);
+  const [title, , kind] = d.recs[i]; $(`.sug[data-i="${i}"]`).classList.add('run'); d.sugRunning = true;
+  setTimeout(() => {
+    d.sugRunning = false; d.applied[i] = true;
+    if (current !== d.id) return;
+    if (['fix', 'rerun', 'approve', 'merge', 'assign'].includes(kind)) act(kind);
+    else { addTL(d, `<b>Ray</b> did "${title}" (you approved)`, 'r'); toast(`Done: ${title}.`); refresh(d); }
+    renderActions(d);
+  }, still() ? 50 : 1600);
+}
+
+/* ---------- background agent ---------- */
+function addTask(label, dur = 6000) { tasks.splice(Math.min(1, tasks.length), 0, { label, dur, t: 0 }); renderJournal(); updateCounts(); }
+function renderJournal() {
+  const key = tasks.slice(0, 4).map((t) => t.label).join('|') + '#' + done.map((t) => t.label).join('|'), j = $('#journal');
+  if (key !== jKey) {
+    jKey = key;
+    j.innerHTML = tasks.slice(0, 4).map((t, i) => `<div class="job${i ? '' : ' cur'}"><b>${t.label}</b><div class="jm"><span>${i ? 'queued' : 'running'}</span><span class="pc">${i ? 'next' : ''}</span></div>${i ? '' : '<div class="bar"><i></i></div>'}</div>`).join('')
+      + done.map((t) => `<div class="job done"><b>${t.label}</b><div class="jm"><span>${t.result}</span><span>${t.at}</span></div></div>`).join('');
+  }
+  const t = tasks[0];
+  if (t) {
+    const p = Math.min(100, Math.round(t.t / t.dur * 100)), c = $('.job.cur', j);
+    if (c) { $('.pc', c).textContent = p + '%'; $('.bar i', c).style.width = p + '%'; }
+    if ($('#aTask').textContent !== t.label) $('#aTask').textContent = t.label;
+    $('#aBar').style.width = p + '%';
+  }
+  $('#nLog').textContent = tasks.length;
+}
+function finishTask(t) {
+  let result = 'nothing new';
+  if (t.target && PENDING[t.target]) {
+    const d = prep(PENDING[t.target], true); delete PENDING[t.target]; prs.unshift(d); result = `added #${d.num}`;
+    renderList(d.id); updateCounts();
+    const o = $('#orb'); o.classList.remove('flare'); void o.offsetWidth; o.classList.add('flare');
+    $('#aState').textContent = 'new review'; setTimeout(() => { $('#aState').textContent = 'reviewing'; }, 2400);
+    toast(`Ray reviewed #${d.num}: ${d.title}`);
+  } else if (/Watching the deploy/.test(t.label)) result = 'deploy healthy';
+  done.unshift({ label: t.label, result, at: clockTxt() }); done.length = Math.min(done.length, 3);
+}
+setInterval(() => {
+  if (!tasks.length) tasks.push({ label: IDLE[idleI++ % IDLE.length], dur: 7000, t: 0 });
+  const t = tasks[0]; t.t += 250;
+  if (t.t >= t.dur) { tasks.shift(); finishTask(t); }
+  renderJournal();
+}, 250);
+setInterval(() => { $$('[data-ago]').forEach((el) => { const d = byId(el.dataset.ago); if (d) el.textContent = agoTxt(d); }); }, 10000);
+
+/* ---------- palette, toast ---------- */
+let pSel = 0, pOpts = [];
+function palOpts(q) {
+  const o = [...prs.map((d) => ({ t: d.title, s: '#' + d.num, ic: 'pr', run: () => select(d.id) })),
+    ...BTN.map(([a, l, k, ic]) => ({ t: l, s: k, ic, run: () => act(a) })),
+    { t: 'Turn motion on or off', s: 'setting', ic: 'wave', run: toggleMotion },
+    { t: 'Show merged pull requests', s: 'filter', ic: 'merge', run: () => setFilter('merged') }];
+  q = q.trim().toLowerCase(); return o.filter((x) => (x.t + ' ' + x.s).toLowerCase().includes(q));
+}
+function renderPal() { pOpts = palOpts($('#pIn').value); pSel = Math.min(pSel, Math.max(0, pOpts.length - 1)); $('#pList').innerHTML = pOpts.map((o, i) => `<div class="po${i === pSel ? ' sel' : ''}" data-i="${i}">${ico(o.ic)}<span>${o.t}</span><small>${o.s}</small></div>`).join('') || '<p class="empty" style="padding:20px">No match.</p>'; }
+function openPal() { $('#scrim').classList.add('on'); $('#pIn').value = ''; pSel = 0; renderPal(); setTimeout(() => $('#pIn').focus(), 30); }
+function closePal() { $('#scrim').classList.remove('on'); $('#pIn').blur(); }
+$('#pIn').addEventListener('input', () => { pSel = 0; renderPal(); });
+$('#pList').addEventListener('click', (e) => { const el = e.target.closest('.po'); if (el) { closePal(); pOpts[+el.dataset.i].run(); } });
+$('#scrim').addEventListener('click', (e) => { if (e.target.id === 'scrim') closePal(); });
+let tt; function toast(t) { $('#toastT').textContent = t; const el = $('#toast'); el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), 2800); }
+function toggleMotion() { const on = document.documentElement.classList.toggle('still'); $('#tgMotion').classList.toggle('on', !on); toast(on ? 'Motion is off.' : 'Motion is on.'); }
+
+document.addEventListener('keydown', (e) => {
+  if ($('#scrim').classList.contains('on')) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pSel = (pSel + (e.key === 'ArrowDown' ? 1 : -1) + pOpts.length) % Math.max(1, pOpts.length); renderPal(); $('.po.sel')?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter' && pOpts[pSel]) { closePal(); pOpts[pSel].run(); }
+    else if (e.key === 'Escape') closePal();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPal(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (k === 'j' || e.key === 'ArrowDown') { e.preventDefault(); step(1); }
+  else if (k === 'k' || e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
+  else { const b = BTN.find((x) => x[2].toLowerCase() === k); if (b) act(b[0], { currentTarget: $(`#btns [data-a="${b[0]}"]`) }); }
+});
+
+/* ---------- init ---------- */
+function movePill(el) { const m = $('#mpill'); m.style.transform = `translateY(${el.offsetTop - 8}px)`; m.style.height = el.offsetHeight + 'px'; }
+$('#menu').insertAdjacentHTML('beforeend', MENU.map(([k, l, ic, n], i) => `<button class="mi${i ? '' : ' on'}" data-k="${k}">${ico(ic)}<span>${l}</span><span class="n" id="${k === 'prs' ? 'nPR' : k === 'log' ? 'nLog' : ''}">${n}</span></button>`).join(''));
+$$('.mi').forEach((b) => b.addEventListener('click', () => { $$('.mi').forEach((x) => x.classList.toggle('on', x === b)); movePill(b); if (b.dataset.k !== 'prs') toast(`Design only: ${$('span', b).textContent} is not built in this template.`); }));
+$('#sAuto').innerHTML = `${ico('eye')}<span>Auto-review new PRs</span><button class="tg on" id="tgAuto" aria-label="Auto-review new PRs"></button>`;
+$('#sNits').innerHTML = `${ico('sparkle')}<span>Fix nits myself</span><button class="tg" id="tgNits" aria-label="Fix nits myself"></button>`;
+$('#sMotion').innerHTML = `${ico('wave')}<span>Motion</span><button class="tg on" id="tgMotion" aria-label="Motion"></button>`;
+$('#sStrict').innerHTML = `${ico('gauge')}<span>Strictness</span><span class="mseg" id="mseg"><button>low</button><button class="on">std</button><button>high</button></span>`;
+$('#tgAuto').onclick = (e) => { const on = e.currentTarget.classList.toggle('on'); toast(on ? 'Ray reviews every new pull request.' : 'Ray waits until you ask.'); };
+$('#tgNits').onclick = (e) => { const on = e.currentTarget.classList.toggle('on'); toast(on ? 'Ray will push nit fixes without asking.' : 'Ray will suggest nit fixes and wait.'); };
+$('#tgMotion').onclick = toggleMotion;
+$$('#mseg button').forEach((b) => b.onclick = () => { $$('#mseg button').forEach((x) => x.classList.toggle('on', x === b)); toast(`Strictness: ${b.textContent}. Ray will re-review open pull requests.`); addTask('Re-reviewing open pull requests', 5000); });
+$('#btns').innerHTML = BTN.map(([a, l, k, ic]) => `<button class="ab" data-a="${a}" onclick="act('${a}', event)"><span class="ic">${ico(ic)}</span><span class="lb">${l}</span><kbd>${k}</kbd></button>`).join('');
+$('#palBtn').innerHTML = ico('cmd'); $('#palBtn').onclick = openPal;
+$('#prevBtn').innerHTML = ico('up'); $('#prevBtn').onclick = () => step(-1);
+$('#nextBtn').innerHTML = ico('down'); $('#nextBtn').onclick = () => step(1);
+$$('#seg button').forEach((b) => b.onclick = () => setFilter(b.dataset.f));
+document.addEventListener('pointermove', (e) => { $$('.col').forEach((c) => { const r = c.getBoundingClientRect(); c.style.setProperty('--mx', e.clientX - r.left + 'px'); c.style.setProperty('--my', e.clientY - r.top + 'px'); }); });
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => movePill($('.mi.on')), 150); });
+
+prs = PRS.map((d) => prep(d));
+current = prs[0].id;
+renderList('enter');
+select(current);
+movePill($('.mi.on'));
+renderJournal();
+</script>
+</body>
+</html>

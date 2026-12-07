@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pebble Ops</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400..700&family=Nunito:wght@400..800&family=DM+Mono:wght@400;500&display=swap">
+<style>
+/* Pebble Ops: an incident console where a clay mascot agent ("Pebble") watches services in the background.
+   Layout (same as Prism Bench and Folio): menu + settings | incident inbox | incident report | action menu.
+   Pebble is not a chat. It watches, opens incidents, gathers evidence and suggests runbook steps; you act.
+   Look: soft clay / pastel 3D. Puffy rounded panels with inner highlights, pastel status colours, drifting blobs.
+   Motion: springy presses, jelly pop-ins, card tilt on hover, a mascot whose eyes follow the cursor, confetti on resolve.
+   Design only: the company, services, people and numbers are made up, and nothing connects to real systems. */
+:root {
+  color-scheme: light;
+  --bg1: #f1ecfb; --bg2: #fdf3ec; --clay: #fbf9ff; --clay2: #f2eefb; --ink: #2e2a45; --ink2: #5b5675; --muted: #918cab; --line: rgba(120, 100, 180, .14);
+  --lilac: #8b6cf0; --lilac-s: #e9e2ff; --mint: #24a877; --mint-s: #d4f4e6; --peach: #e2733a; --peach-s: #ffe5d4; --pink: #e14c7b; --pink-s: #ffdfe8; --sky: #3a89d4; --sky-s: #dbeeff; --butter: #b98b0c; --butter-s: #fff0c2;
+  --out: 12px 14px 28px -10px rgba(118, 96, 180, .32), -8px -8px 20px rgba(255, 255, 255, .9);
+  --in: inset 3px 3px 6px rgba(255, 255, 255, .95), inset -4px -6px 12px rgba(130, 110, 190, .12);
+  --press: inset 4px 4px 10px rgba(130, 110, 190, .22), inset -4px -4px 10px rgba(255, 255, 255, .9);
+  --head: "Fredoka", "Nunito", ui-rounded, system-ui, sans-serif;
+  --ui: "Nunito", ui-rounded, system-ui, "Segoe UI", sans-serif;
+  --mono: "DM Mono", ui-monospace, Consolas, monospace;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --spring: cubic-bezier(.34, 1.7, .5, 1);
+  --jelly: cubic-bezier(.5, 1.8, .4, .8);
+}
+html, body { height: 100%; }
+body { margin: 0; color: var(--ink); font: 500 13px/1.5 var(--ui); -webkit-font-smoothing: antialiased; overflow: hidden;
+  background: linear-gradient(135deg, var(--bg1), var(--bg2)); }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; text-align: left; }
+input { font: inherit; color: inherit; }
+:focus-visible { outline: 2.5px solid var(--lilac); outline-offset: 3px; }
+svg { display: block; flex: none; }
+.ico { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+p { margin: 0; }
+h1, h2, h3, h4 { margin: 0; font-weight: normal; }
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-thumb { background: rgba(139, 108, 240, .22); border-radius: 8px; }
+html.still *, html.still *::before, html.still *::after { animation-duration: .001ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+
+/* blobs behind everything */
+.blobs { position: fixed; inset: 0; pointer-events: none; z-index: 0; filter: blur(50px); opacity: .75; }
+.blobs i { position: absolute; border-radius: 50%; }
+.blobs i:nth-child(1) { width: 380px; height: 380px; background: #d9ccff; left: -80px; top: -60px; animation: blob1 22s ease-in-out infinite alternate; }
+.blobs i:nth-child(2) { width: 320px; height: 320px; background: #ffd3c2; right: 8%; top: 40%; animation: blob2 26s ease-in-out infinite alternate; }
+.blobs i:nth-child(3) { width: 300px; height: 300px; background: #c6f0de; left: 30%; bottom: -120px; animation: blob3 24s ease-in-out infinite alternate; }
+.blobs i:nth-child(4) { width: 220px; height: 220px; background: #cfe6ff; right: -60px; top: -40px; animation: blob1 30s ease-in-out infinite alternate-reverse; }
+
+/* ---------- shell ---------- */
+.app { position: relative; z-index: 1; height: 100%; box-sizing: border-box; padding: 16px; display: grid; gap: 16px; grid-template-columns: 226px 344px minmax(0, 1fr) 272px; }
+.clay { background: var(--clay); border-radius: 28px; box-shadow: var(--out), var(--in); min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; animation: popin .8s var(--jelly) both; }
+.app > .clay:nth-child(2) { animation-delay: .08s; } .app > .clay:nth-child(3) { animation-delay: .16s; } .app > .clay:nth-child(4) { animation-delay: .24s; }
+.head { display: flex; align-items: center; gap: 8px; padding: 18px 18px 10px; }
+.head h2 { font-family: var(--head); font-weight: 600; font-size: 18px; }
+.head .sp { flex: 1; }
+.cap { font-family: var(--head); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.squish { transition: transform .35s var(--spring), box-shadow .3s; }
+.squish:active { transform: scale(.93); box-shadow: var(--press); }
+
+/* ---------- left: menu + settings ---------- */
+.brand { display: flex; align-items: center; gap: 10px; padding: 18px 18px 8px; }
+.brand .logo { width: 34px; height: 34px; border-radius: 46% 54% 52% 48% / 55% 48% 52% 45%; background: radial-gradient(circle at 35% 30%, #fff 0 8%, #b9a4ff 30%, #8b6cf0 75%); box-shadow: 4px 6px 12px -4px rgba(139, 108, 240, .6), inset -3px -4px 6px rgba(80, 50, 170, .25); animation: morph 6s ease-in-out infinite; }
+.brand b { font-family: var(--head); font-weight: 700; font-size: 18px; display: block; line-height: 1.1; }
+.brand small { color: var(--muted); font-size: 11.5px; }
+.menu { position: relative; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; }
+.mpill { position: absolute; left: 12px; right: 12px; height: 38px; border-radius: 16px; background: var(--lilac-s); box-shadow: var(--press); transition: top .55s var(--spring); }
+.mi { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-radius: 16px; color: var(--ink2); font-weight: 700; transition: color .2s, transform .35s var(--spring); }
+.mi:hover { transform: translateX(3px); }
+.mi.on { color: var(--lilac); }
+.mi .n { margin-left: auto; font-family: var(--head); font-size: 11.5px; min-width: 20px; height: 20px; border-radius: 10px; display: grid; place-items: center; padding: 0 5px; box-sizing: border-box; background: var(--clay2); color: var(--muted); box-shadow: var(--in); }
+.mi .n.hot { background: var(--pink); color: #fff; box-shadow: 0 4px 10px -3px rgba(225, 76, 123, .6); }
+.mi .n.bump { animation: jelly .8s var(--jelly); }
+.setg { padding: 14px 12px 6px; }
+.setg .cap { display: block; padding: 0 12px 6px; }
+.sr { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 7px 12px; border-radius: 14px; color: var(--ink2); font-weight: 600; white-space: nowrap; transition: background .2s; }
+.sr:hover { background: rgba(139, 108, 240, .06); }
+.sr .v { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tog { margin-left: auto; width: 38px; height: 22px; border-radius: 12px; background: var(--clay2); box-shadow: var(--press); position: relative; flex: none; transition: background .3s; }
+.tog::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 2px 3px 6px rgba(100, 80, 160, .3); transition: transform .5s var(--spring), width .2s; }
+.sr:active .tog::after { width: 20px; }
+.sr[aria-checked="true"] .tog { background: #b7a3ff; }
+.sr[aria-checked="true"] .tog::after { transform: translateX(16px); }
+.sr[aria-checked="true"]:active .tog::after { transform: translateX(12px); }
+.grow { flex: 1; }
+.agent { margin: 12px; padding: 14px; border-radius: 24px; background: linear-gradient(160deg, #f3eeff, #fdf4ff); box-shadow: var(--out), var(--in); position: relative; }
+.pebble-row { display: flex; align-items: center; gap: 12px; }
+.pebble { --px: 0px; --py: 0px; position: relative; width: 58px; height: 52px; flex: none; border-radius: 48% 52% 55% 45% / 58% 50% 50% 42%;
+  background: radial-gradient(circle at 32% 26%, #fff 0 6%, #c9b8ff 26%, #9a7df5 70%, #7c5ce6);
+  box-shadow: 6px 10px 16px -6px rgba(124, 92, 230, .55), inset -5px -7px 10px rgba(80, 50, 170, .28), inset 4px 4px 6px rgba(255, 255, 255, .5); animation: morph 5s ease-in-out infinite; }
+.agent.busy .pebble { animation: morph 5s ease-in-out infinite, hop 1.6s var(--ease) infinite; }
+.pebble.jump { animation: bigjump .9s var(--jelly) !important; }
+.eye { position: absolute; top: 19px; width: 12px; height: 14px; border-radius: 50%; background: #fff; box-shadow: inset -1px -2px 2px rgba(0, 0, 0, .06); animation: blink 4.2s infinite; transform-origin: center 60%; }
+.eye.l { left: 15px; } .eye.r { left: 31px; }
+.eye i { position: absolute; left: 3px; top: 4px; width: 6px; height: 7px; border-radius: 50%; background: var(--ink); transform: translate(var(--px), var(--py)); transition: transform .12s linear; }
+.eye i::after { content: ""; position: absolute; left: 1px; top: 1px; width: 2px; height: 2px; border-radius: 50%; background: #fff; }
+.cheek { position: absolute; top: 32px; width: 8px; height: 4px; border-radius: 50%; background: #ff9fbf; opacity: .7; }
+.cheek.l { left: 9px; } .cheek.r { right: 9px; }
+.bubble { position: absolute; left: 40px; top: -14px; padding: 2px 8px; border-radius: 10px 10px 10px 2px; background: var(--pink); color: #fff; font-family: var(--head); font-weight: 700; font-size: 12px; opacity: 0; transform: scale(.3); transition: opacity .2s, transform .45s var(--spring); }
+.bubble.on { opacity: 1; transform: none; }
+.pebble-row b { font-family: var(--head); font-weight: 700; font-size: 15px; display: block; }
+.pebble-row small { display: block; color: var(--ink2); font-size: 11.5px; line-height: 1.35; }
+.meter { margin-top: 12px; height: 10px; border-radius: 6px; background: var(--clay2); box-shadow: var(--press); overflow: hidden; }
+.meter i { display: block; height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #b7a3ff, #8b6cf0); box-shadow: inset 0 2px 2px rgba(255, 255, 255, .5); transition: width .25s linear; position: relative; }
+.meter i::after { content: ""; position: absolute; inset: 2px 6px auto 6px; height: 2px; border-radius: 2px; background: rgba(255, 255, 255, .55); }
+.watch { display: flex; justify-content: space-between; margin-top: 8px; font-size: 11.5px; color: var(--muted); }
+.watch b { font-family: var(--head); color: var(--ink); }
+
+/* ---------- incident inbox ---------- */
+.seg { position: relative; display: flex; margin: 0 16px; padding: 4px; border-radius: 16px; background: var(--clay2); box-shadow: var(--press); }
+.seg .knob { position: absolute; top: 4px; bottom: 4px; border-radius: 12px; background: var(--clay); box-shadow: 4px 5px 10px -4px rgba(118, 96, 180, .35), var(--in); transition: left .55s var(--spring), width .55s var(--spring); }
+.seg button { position: relative; z-index: 1; flex: 1; text-align: center; padding: 6px 0; font-weight: 700; font-size: 12.5px; color: var(--muted); transition: color .2s; }
+.seg button.on { color: var(--ink); }
+.list { flex: 1; overflow-y: auto; padding: 14px 16px 22px; display: flex; flex-direction: column; gap: 12px; }
+.inc { --rx: 0deg; --ry: 0deg; position: relative; display: block; width: 100%; box-sizing: border-box; padding: 14px 14px 12px; border-radius: 22px; background: var(--clay); box-shadow: 8px 10px 20px -10px rgba(118, 96, 180, .35), -5px -5px 12px rgba(255, 255, 255, .9), var(--in);
+  transform: perspective(700px) rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .4s var(--spring), box-shadow .3s; animation: popin .7s var(--jelly) both; }
+.inc:hover { transform: perspective(700px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(-3px); }
+.inc.on { background: linear-gradient(160deg, #fff, #f4efff); box-shadow: 0 0 0 2.5px #b7a3ff, 10px 14px 26px -10px rgba(139, 108, 240, .45), var(--in); }
+.inc.arrive { animation: drop 1s var(--jelly) both; }
+.i1 { display: flex; align-items: center; gap: 6px; }
+.sev { font-family: var(--head); font-weight: 700; font-size: 11px; padding: 2px 8px; border-radius: 9px; }
+.sev.s1 { background: var(--pink-s); color: var(--pink); } .sev.s2 { background: var(--peach-s); color: var(--peach); } .sev.s3 { background: var(--sky-s); color: var(--sky); }
+.inc .sev.s1.live { animation: wiggle 2.4s ease-in-out infinite; }
+.svc { font-family: var(--mono); font-size: 10.5px; color: var(--ink2); padding: 2px 7px; border-radius: 8px; background: var(--clay2); box-shadow: var(--press); }
+.dur { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.inc h4 { font-family: var(--head); font-weight: 600; font-size: 15.5px; line-height: 1.25; margin: 8px 0 4px; }
+.inc .unread-dot { position: absolute; right: 12px; top: -4px; width: 12px; height: 12px; border-radius: 50%; background: var(--pink); box-shadow: 0 3px 6px rgba(225, 76, 123, .5), inset 1px 1px 2px rgba(255, 255, 255, .6); animation: jelly 2s var(--jelly) infinite; }
+.inc .take { color: var(--ink2); font-size: 12.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.i3 { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.stat { font-family: var(--head); font-weight: 600; font-size: 11.5px; padding: 3px 10px 3px 8px; border-radius: 10px; display: inline-flex; align-items: center; gap: 6px; }
+.stat::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.stat.investigating { background: var(--lilac-s); color: var(--lilac); } .stat.investigating::before { animation: blinkdot 1.2s infinite; }
+.stat.mitigated { background: var(--butter-s); color: var(--butter); }
+.stat.watching { background: var(--sky-s); color: var(--sky); }
+.stat.resolved { background: var(--mint-s); color: var(--mint); }
+.avs { display: flex; margin-left: auto; }
+.av { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-family: var(--head); font-size: 9.5px; font-weight: 700; color: #fff; margin-left: -6px; border: 2px solid var(--clay); }
+.users { font-size: 11px; color: var(--muted); }
+
+/* ---------- report ---------- */
+.rtop { display: flex; align-items: center; gap: 10px; padding: 16px 22px 6px; }
+.rtop .sp { flex: 1; }
+.nb { width: 32px; height: 32px; border-radius: 12px; display: grid; place-items: center; color: var(--ink2); background: var(--clay); box-shadow: 4px 5px 10px -4px rgba(118, 96, 180, .35), var(--in); }
+.rscroll { flex: 1; overflow-y: auto; padding: 6px 22px 40px; }
+.rv { animation: popin .7s var(--jelly) both; }
+.rhead h1 { font-family: var(--head); font-weight: 650; font-size: 26px; line-height: 1.15; margin: 8px 0 6px; letter-spacing: -.01em; }
+.rmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ink2); font-size: 12px; }
+.rmeta .live { font-family: var(--mono); padding: 2px 8px; border-radius: 8px; background: var(--clay2); box-shadow: var(--press); }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
+.tile { padding: 12px 14px; border-radius: 20px; background: var(--clay); box-shadow: 6px 8px 16px -8px rgba(118, 96, 180, .3), -4px -4px 10px rgba(255, 255, 255, .9), var(--in); }
+.tile .cap { font-size: 10px; }
+.tile b { display: block; font-family: var(--head); font-weight: 700; font-size: 22px; line-height: 1.2; margin-top: 2px; }
+.tile.bad b { color: var(--pink); } .tile.warn b { color: var(--peach); } .tile.ok b { color: var(--mint); }
+.tile small { color: var(--muted); font-size: 11px; }
+.box { padding: 16px 18px; border-radius: 24px; background: var(--clay); box-shadow: 8px 10px 20px -10px rgba(118, 96, 180, .3), -5px -5px 12px rgba(255, 255, 255, .9), var(--in); margin-bottom: 14px; }
+.box > .bh { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.box > .bh h3 { font-family: var(--head); font-weight: 600; font-size: 15px; }
+.box > .bh .sp { flex: 1; }
+.chart svg { width: 100%; height: auto; overflow: visible; }
+.chart .area { opacity: 0; animation: fade .8s var(--ease) .8s forwards; }
+.chart .line { fill: none; stroke: var(--lilac); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.5s var(--ease) .2s forwards; filter: drop-shadow(0 6px 6px rgba(139, 108, 240, .3)); }
+.chart .norm { stroke: var(--mint); stroke-width: 2; stroke-dasharray: 2 7; stroke-linecap: round; opacity: .8; }
+.chart text { font: 600 10.5px var(--ui); fill: var(--muted); }
+.chart .flag rect { fill: var(--peach-s); }
+.chart .flag text { fill: var(--peach); font-weight: 700; }
+.chart .flag line { stroke: var(--peach); stroke-width: 2; stroke-dasharray: 3 4; }
+.chart .flag { opacity: 0; animation: popsvg .6s var(--jelly) 1.4s forwards; transform-box: fill-box; }
+.chart .dotnow { fill: #fff; stroke: var(--lilac); stroke-width: 3; transform-box: fill-box; transform-origin: center; animation: pulse 1.6s ease-in-out infinite; }
+.legend { display: flex; gap: 14px; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.legend i { display: inline-block; width: 12px; height: 4px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
+.two { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; }
+.two .box { margin-bottom: 14px; }
+.cause { font-size: 14px; line-height: 1.6; color: var(--ink); }
+.conf { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 12px; color: var(--ink2); font-weight: 700; }
+.conf .meter { flex: 1; margin: 0; }
+.conf .meter i { animation: fillw 1.2s var(--ease) .6s both; }
+.logs { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.log { font-family: var(--mono); font-size: 11px; line-height: 1.45; padding: 7px 10px; border-radius: 12px; background: var(--clay2); box-shadow: var(--press); color: var(--ink2); overflow-wrap: anywhere; animation: popin .6s var(--jelly) both; }
+.log em { font-style: normal; color: var(--pink); font-weight: 500; }
+.blast svg { width: 100%; height: auto; overflow: visible; }
+.blast .edge { stroke: rgba(139, 108, 240, .28); stroke-width: 2.5; fill: none; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1s var(--ease) both; }
+.blast .edge.hit { stroke: rgba(225, 76, 123, .45); }
+.blast .node { transform-box: fill-box; transform-origin: center; animation: popsvg .6s var(--jelly) both; }
+.blast .node circle.b { fill: url(#clayL); filter: drop-shadow(3px 5px 5px rgba(118, 96, 180, .35)); }
+.blast .node.hit circle.b { fill: url(#clayP); }
+.blast .node.center circle.b { fill: url(#clayC); }
+.blast .ring { fill: none; stroke: var(--pink); stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: ring 2s ease-out infinite; }
+.blast text { font: 700 10.5px var(--ui); fill: var(--ink2); }
+.blast .node.center text.cl { fill: var(--ink); font-size: 11.5px; }
+.tl { position: relative; padding-left: 22px; }
+.tl::before { content: ""; position: absolute; left: 7px; top: 8px; bottom: 8px; width: 4px; border-radius: 3px; background: var(--clay2); box-shadow: var(--press); }
+.te { position: relative; display: flex; gap: 10px; padding: 6px 0; font-size: 12.5px; animation: popin .55s var(--jelly) both; }
+.te::before { content: ""; position: absolute; left: -20px; top: 9px; width: 14px; height: 14px; border-radius: 50%; background: var(--c, var(--lilac)); box-shadow: 2px 3px 6px -1px rgba(0, 0, 0, .2), inset -2px -2px 3px rgba(0, 0, 0, .12), inset 2px 2px 3px rgba(255, 255, 255, .5); }
+.te time { font-family: var(--mono); font-size: 11px; color: var(--muted); width: 44px; flex: none; padding-top: 1px; }
+.te.alert { --c: var(--pink); } .te.agent { --c: #a58cf7; } .te.page { --c: var(--peach); } .te.you { --c: var(--sky); } .te.ok { --c: var(--mint); }
+.did { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.did li { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: var(--ink2); animation: popin .55s var(--jelly) both; }
+.did li .ck { width: 18px; height: 18px; border-radius: 7px; background: var(--mint-s); color: var(--mint); display: grid; place-items: center; flex: none; }
+.did li .ck .ico { width: 11px; height: 11px; stroke-width: 3; }
+
+/* ---------- actions ---------- */
+.acts { flex: 1; overflow-y: auto; padding: 0 16px 20px; }
+.acts > .cap { display: block; margin: 14px 4px 8px; }
+.sug { position: relative; display: block; width: 100%; box-sizing: border-box; padding: 12px 14px; margin-bottom: 10px; border-radius: 20px; background: var(--clay); overflow: hidden;
+  box-shadow: 6px 8px 16px -8px rgba(118, 96, 180, .32), -4px -4px 10px rgba(255, 255, 255, .9), var(--in); animation: popin .6s var(--jelly) both; transition: transform .35s var(--spring), box-shadow .3s; }
+.sug:hover { transform: translateY(-2px) rotate(-.4deg); }
+.sug:active { transform: scale(.96); box-shadow: var(--press); }
+.sug b { position: relative; display: block; font-family: var(--head); font-weight: 600; font-size: 14px; line-height: 1.25; }
+.sug small { position: relative; display: block; margin-top: 3px; color: var(--ink2); font-size: 11.5px; }
+.sug .fillbar { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, var(--lilac-s), #f1ebff); transition: width .2s linear; }
+.sug.done { background: var(--mint-s); }
+.sug.done b::after { content: "  Done"; color: var(--mint); font-size: 12px; }
+.ab { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 16px; font-weight: 700; color: var(--ink2); transition: background .2s, transform .35s var(--spring), box-shadow .3s; margin-bottom: 2px; }
+.ab:hover { background: rgba(139, 108, 240, .07); transform: translateX(3px); }
+.ab:active { transform: scale(.94); box-shadow: var(--press); }
+.ab .ic { width: 28px; height: 28px; border-radius: 10px; display: grid; place-items: center; background: var(--clay); box-shadow: 3px 4px 8px -3px rgba(118, 96, 180, .4), var(--in); color: var(--lilac); }
+.ab kbd { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--muted); padding: 1px 6px; border-radius: 7px; background: var(--clay2); box-shadow: var(--press); }
+.ab.big { margin: 2px 0 8px; padding: 11px 12px; background: linear-gradient(160deg, #a58cf7, #8b6cf0); color: #fff; box-shadow: 6px 10px 18px -8px rgba(139, 108, 240, .7), inset 2px 2px 4px rgba(255, 255, 255, .35), inset -3px -4px 8px rgba(70, 40, 160, .3); }
+.ab.big .ic { background: rgba(255, 255, 255, .22); box-shadow: inset 1px 1px 2px rgba(255, 255, 255, .4); color: #fff; }
+.ab.big kbd { background: rgba(255, 255, 255, .2); box-shadow: none; color: #fff; }
+.ab.big:hover { background: linear-gradient(160deg, #b29cfb, #9576f4); }
+.ab.resolve .ic { color: var(--mint); }
+.ab.state { color: var(--mint); }
+.ab.state .ic { color: var(--mint); }
+.ab.big.state { background: linear-gradient(160deg, #6fd3a9, #24a877); }
+.jl { padding: 10px 12px; margin-bottom: 8px; border-radius: 16px; background: var(--clay2); box-shadow: var(--press); animation: popin .5s var(--jelly) both; }
+.jl p { font-size: 12px; font-weight: 700; color: var(--ink2); }
+.jl small { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.jl small b { font-family: var(--mono); font-weight: 500; }
+.jl .meter { margin-top: 6px; height: 8px; background: #fff; }
+.jl.wait p { color: var(--muted); }
+.empty { color: var(--muted); text-align: center; padding: 20px 8px; font-size: 12.5px; font-weight: 600; }
+
+/* ---------- confetti, palette, toast ---------- */
+.conf-dot { position: fixed; z-index: 70; width: 10px; height: 10px; border-radius: 50%; pointer-events: none; box-shadow: inset -2px -2px 3px rgba(0, 0, 0, .15), inset 2px 2px 3px rgba(255, 255, 255, .6); }
+.scrim { position: fixed; inset: 0; z-index: 50; background: rgba(120, 100, 180, .18); backdrop-filter: blur(4px); display: flex; justify-content: center; align-items: flex-start; padding-top: 14vh; opacity: 0; pointer-events: none; transition: opacity .25s; }
+.scrim.on { opacity: 1; pointer-events: auto; }
+.pal { width: min(520px, 90vw); border-radius: 28px; background: var(--clay); box-shadow: 20px 30px 60px -20px rgba(100, 80, 170, .45), var(--in); transform: scale(.85) translateY(-10px); transition: transform .55s var(--spring); overflow: hidden; padding: 10px; }
+.scrim.on .pal { transform: none; }
+.pal .pin { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 18px; background: var(--clay2); box-shadow: var(--press); }
+.pal input { flex: 1; border: 0; outline: 0; background: none; font-weight: 700; font-size: 15px; }
+.res { max-height: 340px; overflow-y: auto; padding-top: 8px; }
+.po { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 14px; font-weight: 700; color: var(--ink2); }
+.po small { margin-left: auto; font-size: 11px; color: var(--muted); }
+.po.sel { background: var(--lilac-s); color: var(--lilac); }
+.toast { position: fixed; z-index: 60; left: 50%; bottom: 22px; display: flex; align-items: center; gap: 10px; padding: 10px 16px 10px 10px; border-radius: 20px; background: var(--clay); box-shadow: 10px 14px 30px -10px rgba(100, 80, 170, .45), var(--in); font-weight: 700; transform: translate(-50%, 30px) scale(.8); opacity: 0; transition: opacity .25s, transform .55s var(--spring); pointer-events: none; }
+.toast.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.toast .mini { width: 26px; height: 24px; border-radius: 48% 52% 55% 45% / 58% 50% 50% 42%; background: radial-gradient(circle at 32% 26%, #fff 0 6%, #c9b8ff 26%, #8b6cf0); position: relative; }
+.toast .mini::before, .toast .mini::after { content: ""; position: absolute; top: 8px; width: 4px; height: 5px; border-radius: 50%; background: var(--ink); }
+.toast .mini::before { left: 7px; } .toast .mini::after { left: 14px; }
+
+@keyframes popin { 0% { opacity: 0; transform: scale(.85) translateY(10px); } 60% { opacity: 1; transform: scale(1.03); } 100% { transform: none; } }
+@keyframes popsvg { 0% { opacity: 0; transform: scale(0); } 70% { opacity: 1; transform: scale(1.15); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes drop { 0% { opacity: 0; transform: translateY(-50px) scale(.8, 1.2); } 45% { opacity: 1; transform: translateY(6px) scale(1.1, .88); } 70% { transform: translateY(-3px) scale(.96, 1.04); } 100% { transform: none; } }
+@keyframes jelly { 0%, 100% { transform: scale(1); } 30% { transform: scale(1.25, .8); } 50% { transform: scale(.85, 1.15); } 70% { transform: scale(1.05, .95); } }
+@keyframes wiggle { 0%, 80%, 100% { transform: rotate(0); } 84% { transform: rotate(-6deg); } 88% { transform: rotate(6deg); } 92% { transform: rotate(-4deg); } 96% { transform: rotate(3deg); } }
+@keyframes morph { 0%, 100% { border-radius: 48% 52% 55% 45% / 58% 50% 50% 42%; } 33% { border-radius: 55% 45% 48% 52% / 50% 58% 42% 50%; } 66% { border-radius: 44% 56% 52% 48% / 54% 44% 56% 46%; } }
+@keyframes hop { 0%, 100% { transform: translateY(0) scale(1); } 15% { transform: translateY(1px) scale(1.06, .92); } 40% { transform: translateY(-6px) scale(.96, 1.05); } 65% { transform: translateY(0) scale(1.04, .96); } }
+@keyframes bigjump { 0% { transform: none; } 20% { transform: scale(1.2, .8); } 50% { transform: translateY(-18px) scale(.9, 1.15) rotate(-6deg); } 80% { transform: translateY(0) scale(1.1, .9); } 100% { transform: none; } }
+@keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes blinkdot { 50% { opacity: .3; } }
+@keyframes fade { to { opacity: 1; } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes pulse { 50% { transform: scale(1.35); } }
+@keyframes ring { 0% { opacity: .8; transform: scale(1); } 100% { opacity: 0; transform: scale(1.8); } }
+@keyframes fillw { from { width: 0; } }
+@keyframes blob1 { to { transform: translate(120px, 90px) scale(1.15); } }
+@keyframes blob2 { to { transform: translate(-140px, -60px) scale(.9); } }
+@keyframes blob3 { to { transform: translate(100px, -80px) scale(1.2); } }
+
+@media (max-width: 1360px) { .app { grid-template-columns: 204px 304px minmax(0, 1fr) 244px; gap: 12px; padding: 12px; } .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .two { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <radialGradient id="clayL" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#ece6ff"/><stop offset="1" stop-color="#cfc2fb"/></radialGradient>
+    <radialGradient id="clayP" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#ffd0de"/><stop offset="1" stop-color="#f28aa9"/></radialGradient>
+    <radialGradient id="clayC" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#d9ccff"/><stop offset=".5" stop-color="#9a7df5"/><stop offset="1" stop-color="#7356e0"/></radialGradient>
+    <linearGradient id="areaG" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#b7a3ff" stop-opacity=".55"/><stop offset="1" stop-color="#b7a3ff" stop-opacity="0"/></linearGradient>
+  </defs>
+  <symbol id="i-fire" viewBox="0 0 24 24"><path d="M12 22c4 0 7-2.7 7-6.8 0-3.6-2.5-5.7-4-8.2-.6 2-1.6 3-3 3.5.4-3-1-6-4-8.5.2 3.5-3 6-3 10.5C5 19.3 8 22 12 22z"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="3"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5M9 7h6"/></symbol>
+  <symbol id="i-paw" viewBox="0 0 24 24"><circle cx="12" cy="15" r="4"/><circle cx="6" cy="9" r="2"/><circle cx="10" cy="6" r="2"/><circle cx="14" cy="6" r="2"/><circle cx="18" cy="9" r="2"/></symbol>
+  <symbol id="i-magic" viewBox="0 0 24 24"><path d="m4 20 11-11M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 11l.7 1.3L21 13l-1.3.7L19 15l-.7-1.3L17 13l1.3-.7z"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 1 1 12 0v5l2 2H4zM10 21h4"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-dn" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V14c0 4-2.5 7-6.5 7-3 0-4.5-1.5-6-4l-2-3.5a1.5 1.5 0 0 1 2.6-1.5L8 14"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="i-mega" viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h2l6 4V6L6 10H4a1 1 0 0 0-1 1zM16 8a5 5 0 0 1 0 8M19 5a9 9 0 0 1 0 14"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="m16 10 5-3v10l-5-3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-escalate" viewBox="0 0 24 24"><path d="M12 20V8M6 14l6-6 6 6M5 4h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-cmd" viewBox="0 0 24 24"><path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z"/></symbol>
+</svg>
+
+<div class="blobs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+
+<div class="app">
+  <!-- left: menu + settings -->
+  <nav class="clay" aria-label="Menu">
+    <div class="brand"><span class="logo"></span><div><b>Pebble Ops</b><small>Tidepool · production</small></div></div>
+    <div class="menu" id="menu">
+      <span class="mpill" id="mpill"></span>
+      <button class="mi on" data-m="inc"><svg class="ico"><use href="#i-fire"/></svg>Incidents<span class="n hot" id="nOpen">0</span></button>
+      <button class="mi" data-m="oncall"><svg class="ico"><use href="#i-phone"/></svg>On call<span class="n">3</span></button>
+      <button class="mi" data-m="svc"><svg class="ico"><use href="#i-grid"/></svg>Services<span class="n">42</span></button>
+      <button class="mi" data-m="rb"><svg class="ico"><use href="#i-book"/></svg>Runbooks<span class="n">18</span></button>
+      <button class="mi" data-m="log"><svg class="ico"><use href="#i-paw"/></svg>Pebble's log<span class="n" id="nRuns">0</span></button>
+    </div>
+    <div class="setg">
+      <span class="cap">Settings</span>
+      <button class="sr" role="switch" aria-checked="true" id="swAuto"><svg class="ico"><use href="#i-magic"/></svg>Auto-triage<span class="tog"></span></button>
+      <button class="sr" role="switch" aria-checked="true" id="swMotion"><svg class="ico"><use href="#i-wave"/></svg>Motion<span class="tog"></span></button>
+      <button class="sr" onclick="toast('Quiet hours are design only')"><svg class="ico"><use href="#i-moon"/></svg>Quiet hours<span class="v">22–07</span></button>
+      <button class="sr" onclick="toast('Escalation rules are design only')"><svg class="ico"><use href="#i-bell"/></svg>Escalate after<span class="v">15 min</span></button>
+    </div>
+    <div class="grow"></div>
+    <div class="agent busy" id="agent">
+      <div class="pebble-row">
+        <div class="pebble" id="pebble"><span class="eye l"><i></i></span><span class="eye r"><i></i></span><span class="cheek l"></span><span class="cheek r"></span><span class="bubble" id="bubble">!</span></div>
+        <div><b>Pebble</b><small id="agentTxt">Waking up</small></div>
+      </div>
+      <div class="meter"><i id="agentBar"></i></div>
+      <div class="watch"><span>Watching</span><b>42 services</b></div>
+    </div>
+  </nav>
+
+  <!-- incident inbox -->
+  <section class="clay" aria-label="Incidents">
+    <div class="head"><h2>Incidents</h2><span class="sp"></span><button class="nb squish" onclick="openPal()" title="Command menu (Ctrl K)"><svg class="ico"><use href="#i-cmd"/></svg></button></div>
+    <div class="seg" id="seg"><span class="knob" id="knob"></span>
+      <button class="on" data-f="open">Open</button><button data-f="mine">Mine</button><button data-f="resolved">Resolved</button><button data-f="all">All</button>
+    </div>
+    <div class="list" id="list" role="listbox" aria-label="Incidents"></div>
+  </section>
+
+  <!-- incident report -->
+  <main class="clay" aria-label="Incident report">
+    <div class="rtop"><span class="cap" id="crumb"></span><span class="sp"></span>
+      <button class="nb squish" onclick="step(-1)" title="Previous (K)"><svg class="ico"><use href="#i-up"/></svg></button>
+      <button class="nb squish" onclick="step(1)" title="Next (J)"><svg class="ico"><use href="#i-dn"/></svg></button></div>
+    <div class="rscroll" id="rscroll"></div>
+  </main>
+
+  <!-- action menu -->
+  <aside class="clay" aria-label="Actions">
+    <div class="head"><h2>Actions</h2></div>
+    <div class="acts">
+      <span class="cap" style="margin-top:2px">Pebble suggests</span>
+      <div id="sugs"></div>
+      <span class="cap">Do it yourself</span>
+      <button class="ab big" id="abAck" onclick="act('ack')"><span class="ic"><svg class="ico"><use href="#i-hand"/></svg></span><span>Acknowledge</span><kbd>A</kbd></button>
+      <button class="ab" onclick="act('rollback')"><span class="ic"><svg class="ico"><use href="#i-undo"/></svg></span>Roll back last deploy<kbd>B</kbd></button>
+      <button class="ab" onclick="act('runbook')"><span class="ic"><svg class="ico"><use href="#i-play"/></svg></span>Run the runbook<kbd>R</kbd></button>
+      <button class="ab" onclick="act('escalate')"><span class="ic"><svg class="ico"><use href="#i-escalate"/></svg></span>Escalate<kbd>E</kbd></button>
+      <button class="ab" onclick="act('status')"><span class="ic"><svg class="ico"><use href="#i-mega"/></svg></span>Update status page<kbd>U</kbd></button>
+      <button class="ab" onclick="act('call')"><span class="ic"><svg class="ico"><use href="#i-video"/></svg></span>Start a call</button>
+      <button class="ab resolve" id="abResolve" onclick="act('resolve', event)"><span class="ic"><svg class="ico"><use href="#i-check"/></svg></span><span>Mark resolved</span><kbd>X</kbd></button>
+      <span class="cap">Pebble's log</span>
+      <div id="journal"></div>
+    </div>
+  </aside>
+</div>
+
+<div class="scrim" id="scrim"><div class="pal" role="dialog" aria-label="Command menu"><div class="pin"><svg class="ico"><use href="#i-search"/></svg><input id="pq" placeholder="Jump to an incident or run an action" autocomplete="off"></div><div class="res" id="pres"></div></div></div>
+<div class="toast" id="toast"><span class="mini"></span><span id="toastT"></span></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ico = (id) => `<svg class="ico"><use href="#i-${id}"/></svg>`;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const PEOPLE = { MK: ['Mina K.', '#a58cf7'], JS: ['Jonah S.', '#f28aa9'], RT: ['Rae T.', '#6fc3e8'], AL: ['Ali L.', '#f0a565'], YOU: ['You', '#6fd3a9'] };
+
+/* ---------- made-up incidents ----------
+   started: minutes ago. metric: chart over the last 60 minutes; at = index the problem starts, end = index it recovered (or null). */
+const INCIDENTS = [
+  { id: 'checkout', sev: 1, title: 'Checkout is slow for EU shoppers', svc: 'checkout-api', team: 'Payments', started: 23, status: 'investigating', users: 18400, people: ['MK', 'JS'], mine: true,
+    take: 'Since deploy #4512, checkout waits on the tax service for every cart. EU p95 latency is about 7 times normal.',
+    cause: 'Deploy #4512 added a synchronous call to tax-svc on every cart update. Tax-svc is now at 94% CPU and times out, so checkout waits up to 3 seconds per request.', conf: 82,
+    metric: { label: 'p95 latency', unit: 'ms', normal: 410, peak: 2850, at: 37, end: null }, deploy: { at: 36, label: 'deploy #4512' },
+    tiles: [['p95 latency', '2.85 s', 'normal 0.41 s', 'bad'], ['Error rate', '4.1%', 'normal 0.3%', 'bad'], ['Users hit', '18.4k', 'EU only', 'warn'], ['Orders lost', '~260', 'last 20 min', 'warn']],
+    fixed: [['p95 latency', '0.44 s', 'back to normal', 'ok'], ['Error rate', '0.4%', 'back to normal', 'ok'], ['Users hit', '18.4k', 'EU only', 'warn'], ['Orders lost', '~270', 'total', 'warn']],
+    evidence: ['09:14:02 deploy checkout-api <em>#4512</em> rolled out to eu-west (3/3 pods)', '09:14:40 WARN tax-client call took <em>2310 ms</em> cart=8c1f', '09:15:11 ERROR <em>timeout</em> after 3000 ms calling tax-svc /v2/quote', '09:16:30 tax-svc p95 1.9 s, CPU <em>94%</em>'],
+    timeline: [['-23m', 'Alert fired: checkout p95 over 1 s', 'alert'], ['-23m', 'Pebble linked the alert to deploy #4512', 'agent'], ['-21m', 'Paged Mina K., on call for Payments', 'page'], ['-18m', 'Pebble found tax-svc timeouts in the logs', 'agent'], ['-12m', 'Pebble drafted a status page update', 'agent']],
+    blast: ['checkout-api', [['tax-svc', 1], ['payments', 0], ['cart', 1], ['web-eu', 1], ['inventory', 0]]],
+    did: ['Linked the alert to deploy #4512', 'Grouped 1,240 error logs into 3 patterns', 'Paged Mina K. (Payments on call)', 'Drafted a status page update'],
+    recs: [['Roll back deploy #4512', 'Pebble expects p95 under 500 ms within 3 minutes', 'rollback'], ['Scale tax-svc to 12 pods', 'Buys time if you keep the deploy', 'scale'], ['Post the status page draft', '"EU checkout is slower than usual"', 'status']] },
+  { id: 'push', sev: 2, title: 'Push notifications arrive late', svc: 'notify-svc', team: 'Mobile', started: 41, status: 'investigating', users: 52000, people: ['RT'], mine: false,
+    take: 'The push provider is rate-limiting us after a marketing send. Notifications arrive 6 to 9 minutes late.',
+    cause: 'A marketing campaign queued 2.1 million pushes at 08:55. The provider limits us to 3,000 per second, so the queue drains slowly and order updates wait behind it.', conf: 74,
+    metric: { label: 'Queue delay', unit: 's', normal: 4, peak: 480, at: 19, end: null }, deploy: null,
+    tiles: [['Queue delay', '8 min', 'normal 4 s', 'bad'], ['Queued', '1.3M', 'pushes', 'warn'], ['Users hit', '52k', 'all regions', 'warn'], ['Provider limit', '3k/s', 'hit since 08:56', 'warn']],
+    fixed: [['Queue delay', '6 s', 'back to normal', 'ok'], ['Queued', '0', 'drained', 'ok'], ['Users hit', '52k', 'all regions', 'warn'], ['Provider limit', '3k/s', 'under limit', 'ok']],
+    evidence: ['08:55:00 campaign spring-sale queued <em>2,104,330</em> pushes', '08:56:12 WARN provider responded <em>429</em> Too Many Requests', '09:02:40 order-update pushes waiting <em>6m 10s</em>'],
+    timeline: [['-41m', 'Marketing campaign started', 'you'], ['-40m', 'Provider began returning 429', 'alert'], ['-35m', 'Pebble opened this incident', 'agent'], ['-34m', 'Paged Rae T., on call for Mobile', 'page']],
+    blast: ['notify-svc', [['push-provider', 1], ['orders', 1], ['marketing', 0], ['mobile-app', 1]]],
+    did: ['Linked the delay to the campaign', 'Counted the queue: 1.3 million left', 'Paged Rae T. (Mobile on call)'],
+    recs: [['Move order updates to a priority queue', 'Order pushes skip the campaign backlog', 'scale'], ['Pause the campaign for 20 minutes', 'Lets the queue drain', 'rollback'], ['Tell support about late pushes', 'Short note drafted', 'status']] },
+  { id: 'search', sev: 2, title: 'Search misses newly listed items', svc: 'search-indexer', team: 'Discovery', started: 72, status: 'mitigated', users: 3200, people: ['AL'], mine: true,
+    take: 'The indexer fell behind after a node restart. A second worker is catching up; the lag is now 3 minutes.',
+    cause: 'Node search-2 restarted at 07:58 and its worker did not come back. Items listed after that waited in the queue until Ali added a worker at 08:31.', conf: 90,
+    metric: { label: 'Index lag', unit: 's', normal: 15, peak: 2100, at: 2, end: 42 }, deploy: null,
+    tiles: [['Index lag', '3 min', 'normal 15 s', 'warn'], ['Missing items', '412', 'down from 6,900', 'warn'], ['Users hit', '3.2k', 'sellers', 'warn'], ['Workers', '2 of 2', 'healthy', 'ok']],
+    fixed: [['Index lag', '14 s', 'back to normal', 'ok'], ['Missing items', '0', 'caught up', 'ok'], ['Users hit', '3.2k', 'sellers', 'warn'], ['Workers', '2 of 2', 'healthy', 'ok']],
+    evidence: ['07:58:20 node <em>search-2</em> restarted (kernel update)', '07:58:41 worker indexer-b <em>not ready</em>', '08:31:05 indexer-c started by Ali L.'],
+    timeline: [['-72m', 'Node search-2 restarted', 'alert'], ['-60m', 'Pebble opened this incident', 'agent'], ['-41m', 'Ali L. added a worker', 'you'], ['-30m', 'Lag falling', 'ok']],
+    blast: ['search-indexer', [['search-api', 1], ['listings', 0], ['web', 0]]],
+    did: ['Found the worker that did not restart', 'Paged Ali L. (Discovery on call)', 'Is watching the lag every minute'],
+    recs: [['Mark resolved when lag is under 30 s', 'Pebble will tell you', 'status'], ['Add a readiness check to indexer workers', 'Opens a ticket', 'scale']] },
+  { id: 'thumbs', sev: 3, title: 'Some image thumbnails return 404', svc: 'media-cdn', team: 'Platform', started: 128, status: 'watching', users: 900, people: ['JS'], mine: false,
+    take: 'A cache purge rule removed thumbnails for uploads from the last hour. They rebuild on first view.',
+    cause: 'A purge rule meant for /tmp also matched /thumbs. Thumbnails rebuild the first time someone views them, so the error rate is already falling.', conf: 88,
+    metric: { label: '404 rate', unit: '%', normal: .2, peak: 6.5, at: 4, end: 50 }, deploy: { at: 3, label: 'purge rule' },
+    tiles: [['404 rate', '0.9%', 'normal 0.2%', 'warn'], ['Images', '~4k', 'affected', 'warn'], ['Users hit', '900', 'all regions', 'ok'], ['Rebuilt', '81%', 'so far', 'ok']],
+    fixed: [['404 rate', '0.2%', 'back to normal', 'ok'], ['Images', '~4k', 'rebuilt', 'ok'], ['Users hit', '900', 'all regions', 'ok'], ['Rebuilt', '100%', 'done', 'ok']],
+    evidence: ['07:30:00 purge rule <em>/t*</em> applied', '07:31:12 GET /thumbs/a91f.webp <em>404</em>'],
+    timeline: [['-2h', 'Purge rule applied', 'you'], ['-2h', 'Pebble saw 404s rise', 'agent'], ['-1h', 'Rule fixed by Jonah S.', 'you']],
+    blast: ['media-cdn', [['web', 1], ['mobile-app', 1], ['uploads', 0]]],
+    did: ['Found the purge rule', 'Is watching the rebuild'],
+    recs: [['Warm the cache for the top 500 images', 'Speeds up the rebuild', 'scale']] },
+  { id: 'sso', sev: 1, title: 'Login fails for SSO users', svc: 'auth-svc', team: 'Identity', started: 1460, status: 'resolved', users: 7300, people: ['MK', 'RT'], mine: false, resolvedAgo: 'yesterday',
+    take: 'An expired signing certificate broke SSO for 26 minutes. Renewed and resolved yesterday.',
+    cause: 'The SAML signing certificate expired at 14:00. The renewal job had failed silently for a week.', conf: 97,
+    metric: { label: 'Login errors', unit: '%', normal: .5, peak: 38, at: 10, end: 36 }, deploy: null,
+    tiles: [['Login errors', '0.4%', 'normal', 'ok'], ['Duration', '26 min', '', 'warn'], ['Users hit', '7.3k', 'SSO only', 'warn'], ['Follow-ups', '2', 'open', 'warn']],
+    fixed: null,
+    evidence: ['14:00:00 certificate <em>saml-signing</em> expired', '14:00:04 ERROR SAML response <em>signature invalid</em>'],
+    timeline: [['-24h', 'Certificate expired', 'alert'], ['-24h', 'Pebble paged Identity', 'agent'], ['-23h', 'Certificate renewed', 'you'], ['-23h', 'Resolved', 'ok']],
+    blast: ['auth-svc', [['web', 1], ['mobile-app', 1], ['admin', 1]]],
+    did: ['Paged Identity', 'Wrote the post-incident summary'],
+    recs: [['Alert 30 days before certificates expire', 'Adds a standing check', 'scale']] },
+];
+const PENDING = [
+  { id: 'hooks', sev: 2, title: 'Payment webhooks keep retrying', svc: 'payments-hooks', team: 'Payments', status: 'investigating', users: 1100, people: ['MK'], mine: true,
+    take: 'The webhook endpoint returns 502 for 8% of calls. Retries are piling up but no payments are lost yet.',
+    cause: 'One of three webhook pods has a full disk and returns 502. The load balancer still sends it a third of the traffic.', conf: 79,
+    metric: { label: '502 rate', unit: '%', normal: .1, peak: 8, at: 50, end: null }, deploy: null,
+    tiles: [['502 rate', '8%', 'normal 0.1%', 'bad'], ['Retries', '3.4k', 'queued', 'warn'], ['Users hit', '1.1k', 'merchants', 'warn'], ['Lost payments', '0', 'so far', 'ok']],
+    fixed: [['502 rate', '0.1%', 'back to normal', 'ok'], ['Retries', '0', 'drained', 'ok'], ['Users hit', '1.1k', 'merchants', 'warn'], ['Lost payments', '0', 'none', 'ok']],
+    evidence: ['pod hooks-2 disk <em>100%</em> /var/log', 'GET /webhooks/stripe-like <em>502</em> from hooks-2'],
+    timeline: [['now', 'Pebble opened this incident', 'agent'], ['now', 'Paged Mina K.', 'page']],
+    blast: ['payments-hooks', [['payments', 1], ['ledger', 0], ['merchants', 1]]],
+    did: ['Found the pod with a full disk', 'Paged Mina K.'],
+    recs: [['Restart pod hooks-2', 'Clears the disk and stops the 502s', 'rollback'], ['Rotate logs on all webhook pods', 'Prevents a repeat', 'scale']] },
+  { id: 'disk', sev: 3, title: 'Disk filling on logs-01', svc: 'logs-01', team: 'Platform', status: 'watching', users: 0, people: ['JS'], mine: false,
+    take: 'The log host is at 86% and grows 2% an hour. It fills in about 7 hours if nothing changes.',
+    cause: 'Debug logging was left on for checkout-api after this morning\'s investigation.', conf: 85,
+    metric: { label: 'Disk used', unit: '%', normal: 62, peak: 86, at: 30, end: null }, deploy: null,
+    tiles: [['Disk used', '86%', 'normal 62%', 'warn'], ['Growth', '2%/h', '', 'warn'], ['Full in', '~7 h', '', 'warn'], ['Users hit', '0', '', 'ok']],
+    fixed: [['Disk used', '64%', 'cleaned', 'ok'], ['Growth', '0.3%/h', '', 'ok'], ['Full in', '—', '', 'ok'], ['Users hit', '0', '', 'ok']],
+    evidence: ['checkout-api log level <em>DEBUG</em> since 09:20'],
+    timeline: [['now', 'Pebble opened this incident', 'agent']],
+    blast: ['logs-01', [['checkout-api', 1], ['search-api', 0]]],
+    did: ['Found the debug logging'],
+    recs: [['Set checkout-api logging back to INFO', 'Growth drops to normal', 'rollback']] },
+];
+
+/* ---------- state ---------- */
+const T0 = Date.now();
+const incs = INCIDENTS.map((d, i) => prep({ ...d }, i < 2));
+let current = incs[0].id, filter = 'open';
+function prep(d, unread) { d.startTs = T0 - (d.started || 0) * 60000; d.unread = unread; d.applied = {}; d.ack = false; d.series = makeSeries(d.metric); return d; }
+const byId = (id) => incs.find((d) => d.id === id);
+const isOpen = (d) => d.status !== 'resolved';
+function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+function makeSeries(m) {
+  const r = rng(Math.round(m.peak * 7 + m.at * 13) + 11); const out = [];
+  for (let i = 0; i < 60; i++) {
+    let v = m.normal * (1 + (r() - .5) * .16);
+    if (i >= m.at && (m.end == null || i < m.end)) { const ramp = Math.min(1, (i - m.at + 1) / 3); v = m.normal + (m.peak - m.normal) * ramp * (.82 + r() * .3); }
+    else if (m.end != null && i >= m.end && i < m.end + 4) { const k = 1 - (i - m.end + 1) / 5; v = m.normal + (m.peak - m.normal) * k * .6; }
+    out.push(Math.max(0, v));
+  }
+  return out;
+}
+function dur(d) {
+  if (d.status === 'resolved' && d.resolvedAgo) return d.resolvedAgo;
+  if (d.status === 'resolved' && d.resolvedTs) return 'took ' + fmtDur(d.resolvedTs - d.startTs);
+  return fmtDur(Date.now() - d.startTs);
+}
+function fmtDur(ms) { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = s % 60; return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m ${String(ss).padStart(2, '0')}s`; }
+const avs = (ps) => `<span class="avs">${ps.map((p) => `<span class="av" style="background:${PEOPLE[p][1]}" title="${PEOPLE[p][0]}">${p === 'YOU' ? 'Me' : p}</span>`).join('')}</span>`;
+
+/* ---------- inbox ---------- */
+function visible() { return incs.filter((d) => filter === 'all' || (filter === 'open' && isOpen(d)) || (filter === 'resolved' && !isOpen(d)) || (filter === 'mine' && d.mine && isOpen(d))); }
+function incHTML(d, i, arrive) {
+  return `<button class="inc${d.id === current ? ' on' : ''}${arrive ? ' arrive' : ''}" data-id="${d.id}" role="option" aria-selected="${d.id === current}" style="animation-delay:${arrive ? 0 : Math.min(i, 8) * 70}ms">
+    ${d.unread ? '<span class="unread-dot"></span>' : ''}
+    <div class="i1"><span class="sev s${d.sev}${isOpen(d) ? ' live' : ''}">SEV${d.sev}</span><span class="svc">${d.svc}</span><span class="dur" data-dur="${d.id}">${dur(d)}</span></div>
+    <h4>${d.title}</h4><p class="take">${d.take}</p>
+    <div class="i3"><span class="stat ${d.status}">${cap(d.status)}</span><span class="users">${d.users ? d.users.toLocaleString('en-US') + ' users' : 'no users'}</span>${avs(d.people)}</div></button>`;
+}
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+function renderList(arriveId) {
+  const v = visible();
+  $('#list').innerHTML = v.length ? v.map((d, i) => incHTML(d, i, d.id === arriveId)).join('') : '<p class="empty">Nothing here. Pebble is keeping watch.</p>';
+  counts();
+}
+function counts() { const n = incs.filter(isOpen).length; $('#nOpen').textContent = n; $('#nOpen').classList.toggle('hot', n > 0); }
+$('#list').addEventListener('click', (e) => { const b = e.target.closest('.inc'); if (b) select(b.dataset.id); });
+$('#list').addEventListener('pointermove', (e) => {
+  const c = e.target.closest('.inc'); if (!c) return; const r = c.getBoundingClientRect();
+  c.style.setProperty('--ry', ((e.clientX - r.left) / r.width - .5) * 6 + 'deg'); c.style.setProperty('--rx', -((e.clientY - r.top) / r.height - .5) * 6 + 'deg');
+});
+$('#list').addEventListener('pointerout', (e) => { const c = e.target.closest('.inc'); if (c && !c.contains(e.relatedTarget)) { c.style.setProperty('--rx', '0deg'); c.style.setProperty('--ry', '0deg'); } });
+function moveKnob() { const b = $('#seg button.on'); $('#knob').style.left = b.offsetLeft + 'px'; $('#knob').style.width = b.offsetWidth + 'px'; }
+$('#seg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.f; $$('#seg button').forEach((x) => x.classList.toggle('on', x === b)); moveKnob(); renderList(); });
+
+/* ---------- report ---------- */
+function select(id, keepScroll) {
+  current = id; const d = byId(id); d.unread = false;
+  $$('.inc').forEach((el) => { const on = el.dataset.id === id; el.classList.toggle('on', on); el.setAttribute('aria-selected', on); if (on) el.querySelector('.unread-dot')?.remove(); });
+  $(`.inc[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  renderActions(d); renderReport(d, keepScroll);
+}
+function step(dir) { const v = visible(); const i = v.findIndex((d) => d.id === current); const n = v[Math.max(0, Math.min(v.length - 1, i + dir))]; if (n && n.id !== current) select(n.id); }
+function smooth(pts) {
+  let p = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    p += ` C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)},${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)},${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  return p;
+}
+function fmtV(m, v) { return m.unit === 'ms' ? (v >= 1000 ? (v / 1000).toFixed(1) + ' s' : Math.round(v) + ' ms') : m.unit === 's' ? (v >= 60 ? (v / 60).toFixed(1) + ' min' : Math.round(v) + ' s') : v.toFixed(v < 10 ? 1 : 0) + '%'; }
+function chartHTML(d, W) {
+  const H = 200, PL = 46, PR = 14, PT = 26, PB = 26, m = d.metric, s = d.series;
+  const mx = Math.max(...s, m.normal) * 1.12; const x = (i) => PL + i / 59 * (W - PL - PR); const y = (v) => PT + (1 - v / mx) * (H - PT - PB);
+  const pts = s.map((v, i) => [x(i), y(v)]); const line = smooth(pts);
+  const area = `${line} L${x(59)},${H - PB} L${x(0)},${H - PB} Z`;
+  const grid = [.25, .5, .75, 1].map((f) => `<text x="${PL - 8}" y="${y(mx * f / 1.12) + 4}" text-anchor="end">${fmtV(m, mx * f / 1.12)}</text>`).join('');
+  const xl = [[0, '-60m'], [15, '-45m'], [30, '-30m'], [45, '-15m'], [59, 'now']].map(([i, t]) => `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${t}</text>`).join('');
+  const flag = d.deploy ? `<g class="flag"><line x1="${x(d.deploy.at)}" x2="${x(d.deploy.at)}" y1="${PT - 4}" y2="${H - PB}"/><rect x="${x(d.deploy.at) - 4}" y="${PT - 22}" rx="8" width="${d.deploy.label.length * 6.6 + 18}" height="18"/><text x="${x(d.deploy.at) + 5}" y="${PT - 9}">${d.deploy.label}</text></g>` : '';
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${m.label}, last 60 minutes">${grid}${xl}
+    <line class="norm" x1="${PL}" x2="${W - PR}" y1="${y(m.normal)}" y2="${y(m.normal)}"/>
+    <path class="area" d="${area}" fill="url(#areaG)"/><path class="line" d="${line}" pathLength="1"/>${flag}
+    <circle class="dotnow" cx="${x(59)}" cy="${y(s[59])}" r="6"/></svg>`;
+}
+function blastHTML(d, W) {
+  const [c, nodes] = d.blast; const H = 180, cx = W / 2, cy = H / 2, rx = Math.min(130, W / 2 - 40);
+  const pos = nodes.map((n, i) => { const a = -Math.PI / 2 + i / nodes.length * Math.PI * 2; return [cx + Math.cos(a) * rx, cy + Math.sin(a) * 62]; });
+  const edges = nodes.map((n, i) => `<path class="edge${n[1] ? ' hit' : ''}" pathLength="1" style="animation-delay:${300 + i * 100}ms" d="M${cx},${cy} Q${(cx + pos[i][0]) / 2 + 12},${(cy + pos[i][1]) / 2 - 12} ${pos[i][0]},${pos[i][1]}"/>`).join('');
+  const ns = nodes.map((n, i) => `<g class="node${n[1] ? ' hit' : ''}" style="animation-delay:${500 + i * 110}ms">${n[1] ? `<circle class="ring" cx="${pos[i][0]}" cy="${pos[i][1]}" r="15"/>` : ''}<circle class="b" cx="${pos[i][0]}" cy="${pos[i][1]}" r="15"/><text x="${pos[i][0]}" y="${pos[i][1] + 30}" text-anchor="middle">${n[0]}</text></g>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H + 24}" role="img" aria-label="Blast radius">${edges}${ns}<g class="node center" style="animation-delay:200ms"><circle class="b" cx="${cx}" cy="${cy}" r="24"/><text class="cl" x="${cx}" y="${cy + 40}" text-anchor="middle">${c}</text></g></svg>`;
+}
+function renderReport(d, keepScroll) {
+  const W = Math.max(380, Math.round($('#rscroll').clientWidth - 44 - 36));
+  $('#crumb').textContent = `${d.team} · ${d.svc}`;
+  let k = 0; const dl = () => `style="animation-delay:${(k++) * 80}ms"`;
+  const tiles = (d.status === 'mitigated' || d.status === 'resolved') && d.fixedShown ? d.fixed : d.tiles;
+  const top = $('#rscroll').scrollTop;
+  $('#rscroll').innerHTML = `
+    <div class="rhead rv" ${dl()}><div class="i1"><span class="sev s${d.sev}">SEV${d.sev}</span><span class="stat ${d.status}">${cap(d.status)}</span>${d.ack ? '<span class="stat resolved">Acknowledged</span>' : ''}</div>
+      <h1>${d.title}</h1>
+      <div class="rmeta"><span>${isOpen(d) ? 'Open for' : 'Closed,'}</span><span class="live" data-dur="${d.id}">${dur(d)}</span><span>· ${d.users.toLocaleString('en-US')} users · on call</span>${avs(d.people)}</div></div>
+    <div class="tiles rv" ${dl()}>${tiles.map(([l, v, s, c]) => `<div class="tile ${c}"><span class="cap">${l}</span><b>${v}</b><small>${s || '&nbsp;'}</small></div>`).join('')}</div>
+    <div class="box rv" ${dl()}><div class="bh"><h3>${d.metric.label}, last 60 minutes</h3><span class="sp"></span><div class="legend"><span><i style="background:var(--lilac)"></i>Now</span><span><i style="background:var(--mint)"></i>Normal</span></div></div>
+      <div class="chart">${chartHTML(d, W)}</div></div>
+    <div class="two" style="grid-template-columns:1fr">
+      <div class="box rv" ${dl()}><div class="bh"><span class="nb" style="width:26px;height:26px;border-radius:9px;color:var(--lilac)">${ico('paw')}</span><h3>Pebble's best guess</h3></div>
+        <p class="cause">${d.cause}</p>
+        <div class="conf"><span>Confidence</span><div class="meter"><i style="width:${d.conf}%"></i></div><span>${d.conf}%</span></div>
+        <div class="logs">${d.evidence.map((l, i) => `<div class="log" style="animation-delay:${700 + i * 120}ms">${l}</div>`).join('')}</div></div>
+      <div class="box rv blast" ${dl()}><div class="bh"><h3>Blast radius</h3><span class="sp"></span><span class="cap" style="color:var(--pink)">${d.blast[1].filter((n) => n[1]).length} hit</span></div></div>
+    </div>
+    <div class="two">
+      <div class="box rv" ${dl()}><div class="bh"><h3>Timeline</h3></div><div class="tl">${d.timeline.map(([t, x, c], i) => `<div class="te ${c}" style="animation-delay:${600 + i * 90}ms"><time>${t}</time><span>${x}</span></div>`).join('')}</div></div>
+      <div class="box rv" ${dl()}><div class="bh"><h3>What Pebble already did</h3></div><ul class="did">${d.did.map((x, i) => `<li style="animation-delay:${700 + i * 90}ms"><span class="ck">${ico('check')}</span>${x}</li>`).join('')}</ul></div>
+    </div>`;
+  const bx = $('#rscroll .blast'), bs = getComputedStyle(bx);
+  bx.insertAdjacentHTML('beforeend', blastHTML(d, Math.max(220, Math.round(bx.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight)))));
+  if (keepScroll) $('#rscroll').scrollTop = top; else $('#rscroll').scrollTop = 0;
+}
+
+/* ---------- actions ---------- */
+function renderActions(d) {
+  $('#sugs').innerHTML = d.recs.map(([t, s], i) => `<button class="sug${d.applied[i] ? ' done' : ''}" data-i="${i}" style="animation-delay:${i * 90}ms" onclick="runSug(${i})"><span class="fillbar"></span><b>${t}</b><small>${s}</small></button>`).join('') || '<p class="empty">No suggestions.</p>';
+  const ack = $('#abAck'); ack.classList.toggle('state', d.ack); $('span:not(.ic)', ack).textContent = d.ack ? 'Acknowledged' : 'Acknowledge';
+  const rs = $('#abResolve'); rs.classList.toggle('state', d.status === 'resolved'); $('span:not(.ic)', rs).textContent = d.status === 'resolved' ? 'Resolved' : 'Mark resolved';
+}
+function addTimeline(d, text, kind) { d.timeline.push(['now', text, kind]); }
+function refreshCard(d) { const el = $(`.inc[data-id="${d.id}"]`); if (el) { const i = [...el.parentNode.children].indexOf(el); el.outerHTML = incHTML(d, i); const n = $(`.inc[data-id="${d.id}"]`); n.style.animation = 'none'; } counts(); }
+function mitigate(d, how) {
+  if (d.status === 'resolved') return;
+  d.status = 'mitigated'; d.metric = { ...d.metric, end: 55 }; d.series = makeSeries(d.metric); d.fixedShown = !!d.fixed;
+  addTimeline(d, how, 'you'); addTimeline(d, `${d.metric.label} is back to normal`, 'ok');
+  refreshCard(d); if (d.id === current) { renderReport(d, true); renderActions(d); }
+  happy(); toast(`${how}. ${d.metric.label} is recovering.`);
+}
+let busy = false;
+async function runSug(i) {
+  const d = byId(current); if (d.applied[i] || busy) return; busy = true;
+  const el = $(`.sug[data-i="${i}"]`); const bar = $('.fillbar', el);
+  for (let p = 0; p <= 100; p += 5) { bar.style.width = p + '%'; await sleep(45); }
+  d.applied[i] = true; busy = false;
+  const [title, , kind] = d.recs[i];
+  if (kind === 'rollback') mitigate(d, title);
+  else { addTimeline(d, title, 'you'); if (d.id === current) renderReport(d, true); toast(`Done: ${title}`); }
+  renderActions(d); runs++; $('#nRuns').textContent = runs;
+}
+async function act(a, ev) {
+  const d = byId(current);
+  if (a === 'ack') { if (d.ack) return; d.ack = true; if (!d.people.includes('YOU')) d.people.push('YOU'); addTimeline(d, 'You acknowledged the incident', 'you'); renderActions(d); renderReport(d, true); refreshCard(d); toast('Acknowledged. Pebble stops paging.'); }
+  else if (a === 'rollback') { const r = d.recs.findIndex((x) => x[2] === 'rollback'); if (r >= 0 && !d.applied[r]) runSug(r); else toast('There is nothing to roll back here'); }
+  else if (a === 'runbook') { const r = d.recs.findIndex((_, j) => !d.applied[j]); if (r >= 0) runSug(r); else toast('Every suggested step is done'); }
+  else if (a === 'escalate') { addTimeline(d, 'You escalated to the incident commander', 'page'); renderReport(d, true); toast('Escalated. The incident commander is paged.'); }
+  else if (a === 'status') { addTimeline(d, 'Status page updated', 'you'); renderReport(d, true); toast('Status page updated (design only)'); }
+  else if (a === 'call') toast('Calls are design only');
+  else if (a === 'resolve') {
+    if (d.status === 'resolved') return;
+    d.status = 'resolved'; d.resolvedTs = Date.now(); if (d.fixed) d.fixedShown = true;
+    if (d.metric.end == null) { d.metric = { ...d.metric, end: 55 }; d.series = makeSeries(d.metric); }
+    addTimeline(d, 'You marked the incident resolved', 'ok');
+    renderActions(d); renderReport(d, true); refreshCard(d);
+    const src = (ev && ev.currentTarget) || $('#abResolve'); const r = src.getBoundingClientRect(); confetti(r.left + r.width / 2, r.top + r.height / 2);
+    happy(); toast('Resolved. Pebble will write the summary.');
+    addTask(`Write the summary for "${d.title}"`, null, 4000);
+  }
+}
+
+/* ---------- Pebble, the background agent ---------- */
+const tasks = []; let auto = true, runs = 0, jKey = null;
+function addTask(label, inc, dur) { tasks.push({ label, inc, dur, p: 0 }); renderJournal(); }
+function renderJournal() {
+  const key = tasks.map((t) => t.label).join('|');
+  if (key === jKey) {
+    $$('#journal .jl').forEach((el, i) => { const t = tasks[i]; el.classList.toggle('wait', i > 0); $('b', el).textContent = i > 0 ? 'next' : Math.round(t.p) + '%'; $('.meter i', el).style.width = t.p + '%'; });
+  } else {
+    jKey = key;
+    $('#journal').innerHTML = tasks.length ? tasks.map((t, i) => `<div class="jl${i > 0 ? ' wait' : ''}"><p>${esc(t.label)}</p><small><span>${t.inc ? 'Check' : 'Task'}</span><b>${i > 0 ? 'next' : Math.round(t.p) + '%'}</b></small><div class="meter"><i style="width:${t.p}%"></i></div></div>`).join('')
+      : '<p class="empty">All quiet. Pebble checks again in a minute.</p>';
+  }
+  const t = tasks[0]; $('#agent').classList.toggle('busy', !!t && auto);
+  $('#agentTxt').textContent = !auto ? 'Napping (auto-triage is off)' : t ? t.label : 'All quiet. Watching.';
+  $('#agentBar').style.width = (t ? t.p : 0) + '%';
+}
+[['Checking payments-hooks error budget', PENDING[0], 9000], ['Scanning logs for search-api', null, 5000], ['Checking disk on log hosts', PENDING[1], 8000]].forEach(([l, inc, du]) => addTask(l, inc, du));
+setInterval(() => {
+  if (!auto || !tasks.length) return;
+  const t = tasks[0]; t.p = Math.min(100, t.p + 250 / t.dur * 100);
+  if (t.p >= 100) { tasks.shift(); finish(t); }
+  renderJournal();
+}, 250);
+function finish(t) {
+  runs++; $('#nRuns').textContent = runs;
+  if (!t.inc) { toast(t.label.startsWith('Write') ? 'Pebble wrote the incident summary' : `${t.label}: all clear`); return; }
+  const d = prep({ ...t.inc, started: 0 }, true);
+  incs.unshift(d); renderList(d.id); counts();
+  const n = $('#nOpen'); n.classList.remove('bump'); void n.offsetWidth; n.classList.add('bump');
+  const p = $('#pebble'); p.classList.remove('jump'); void p.offsetWidth; p.classList.add('jump'); $('#bubble').classList.add('on'); setTimeout(() => $('#bubble').classList.remove('on'), 2200);
+  toast(`Pebble opened SEV${d.sev}: ${d.title}`);
+}
+function happy() { const p = $('#pebble'); p.classList.remove('jump'); void p.offsetWidth; p.classList.add('jump'); }
+/* eyes follow the cursor */
+document.addEventListener('pointermove', (e) => {
+  const p = $('#pebble'); const r = p.getBoundingClientRect(); const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const dd = Math.hypot(dx, dy) || 1;
+  p.style.setProperty('--px', (dx / dd * 2.5).toFixed(2) + 'px'); p.style.setProperty('--py', (dy / dd * 2.5).toFixed(2) + 'px');
+});
+
+/* live durations */
+setInterval(() => { $$('[data-dur]').forEach((el) => { const d = byId(el.dataset.dur); if (d && isOpen(d)) el.textContent = dur(d); }); }, 1000);
+
+/* confetti made of little clay dots */
+function confetti(x, y) {
+  if (document.documentElement.classList.contains('still')) return;
+  const colors = ['#b7a3ff', '#ffb3c7', '#9fe3c7', '#ffd08a', '#a8d4ff'];
+  for (let i = 0; i < 36; i++) {
+    const el = document.createElement('span'); el.className = 'conf-dot'; el.style.left = x + 'px'; el.style.top = y + 'px';
+    const sz = 7 + Math.random() * 8; el.style.width = el.style.height = sz + 'px'; el.style.background = colors[i % colors.length]; document.body.appendChild(el);
+    const a = Math.random() * Math.PI * 2, v = 80 + Math.random() * 160, dx = Math.cos(a) * v, dy = Math.sin(a) * v - 120;
+    el.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 1 }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1)`, opacity: 1, offset: .45 }, { transform: `translate(calc(-50% + ${dx * 1.2}px), calc(-50% + ${dy + 260}px)) scale(.8)`, opacity: 0 }],
+      { duration: 1300 + Math.random() * 500, easing: 'cubic-bezier(.2,.7,.4,1)' }).onfinish = () => el.remove();
+  }
+}
+
+/* ---------- menu + settings ---------- */
+function movePill() { const on = $('.mi.on'); $('#mpill').style.top = on.offsetTop + 'px'; }
+$('#menu').addEventListener('click', (e) => {
+  const b = e.target.closest('.mi'); if (!b) return; $$('.mi').forEach((x) => x.classList.toggle('on', x === b)); movePill();
+  if (b.dataset.m !== 'inc') toast(`${b.textContent.replace(/\d+$/, '').trim()} is design only`);
+});
+function sw(el, fn) { el.addEventListener('click', () => { const on = el.getAttribute('aria-checked') !== 'true'; el.setAttribute('aria-checked', on); fn(on); }); }
+sw($('#swAuto'), (on) => { auto = on; renderJournal(); toast(on ? 'Pebble is back on watch' : 'Pebble is napping'); });
+sw($('#swMotion'), (on) => document.documentElement.classList.toggle('still', !on));
+
+/* ---------- command menu ---------- */
+let pOpts = [], pSel = 0;
+const ACTS = [['Acknowledge', 'ack', 'hand'], ['Roll back last deploy', 'rollback', 'undo'], ['Run the runbook', 'runbook', 'play'], ['Escalate', 'escalate', 'escalate'], ['Update status page', 'status', 'mega'], ['Mark resolved', 'resolve', 'check']];
+function openPal() { $('#scrim').classList.add('on'); $('#pq').value = ''; pSel = 0; renderPal(); setTimeout(() => $('#pq').focus(), 30); }
+function closePal() { $('#scrim').classList.remove('on'); }
+function renderPal() {
+  const q = $('#pq').value.toLowerCase();
+  pOpts = [...incs.map((d) => ({ t: d.title, s: `SEV${d.sev} · ${d.status}`, i: 'fire', run: () => select(d.id) })), ...ACTS.map(([t, a, i]) => ({ t, s: 'Action', i, run: () => act(a) }))].filter((o) => o.t.toLowerCase().includes(q));
+  pSel = Math.min(pSel, Math.max(0, pOpts.length - 1));
+  $('#pres').innerHTML = pOpts.map((o, i) => `<button class="po${i === pSel ? ' sel' : ''}" data-i="${i}">${ico(o.i)}${esc(o.t)}<small>${o.s}</small></button>`).join('') || '<p class="empty">No matches.</p>';
+}
+$('#pq').addEventListener('input', () => { pSel = 0; renderPal(); });
+$('#pres').addEventListener('click', (e) => { const b = e.target.closest('.po'); if (b) { closePal(); pOpts[+b.dataset.i].run(); } });
+$('#scrim').addEventListener('click', (e) => { if (e.target.id === 'scrim') closePal(); });
+$('#pq').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pSel = (pSel + (e.key === 'ArrowDown' ? 1 : -1) + pOpts.length) % pOpts.length; renderPal(); $('.po.sel')?.scrollIntoView({ block: 'nearest' }); }
+  else if (e.key === 'Enter' && pOpts[pSel]) { closePal(); pOpts[pSel].run(); }
+  else if (e.key === 'Escape') closePal();
+});
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#scrim').classList.contains('on') ? closePal() : openPal(); return; }
+  if (e.target.closest('input') || $('#scrim').classList.contains('on') || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'j' || e.key === 'ArrowDown') { e.preventDefault(); step(1); }
+  else if (k === 'k' || e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
+  else if (k === 'a') act('ack'); else if (k === 'b') act('rollback'); else if (k === 'r') act('runbook'); else if (k === 'e') act('escalate'); else if (k === 'u') act('status'); else if (k === 'x') act('resolve');
+});
+
+let tt; function toast(t) { $('#toastT').textContent = t; const el = $('#toast'); el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), 2600); }
+
+/* ---------- start ---------- */
+renderList(); select(current); renderJournal(); moveKnob(); movePill();
+document.fonts && document.fonts.ready.then(() => { moveKnob(); movePill(); });
+let rsz; addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(() => { moveKnob(); movePill(); renderReport(byId(current), true); }, 250); });
+</script>
+</body>
+</html>
